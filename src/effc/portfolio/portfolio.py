@@ -43,6 +43,8 @@ class InfeasibleError(RuntimeError):
     QUOTAS_EXCEED_SQUAD = "quotas_exceed_squad"
     POOL_TOO_SMALL = "pool_too_small"
     MILP_INFEASIBLE = "milp_infeasible"
+    ROTATION_NO_RESERVE = "rotation_no_reserve"
+    ROTATION_AVAILABILITY = "rotation_availability"
 
     def __init__(self, reason: str, detail: str = ""):
         self.reason = reason
@@ -231,6 +233,344 @@ def select_xi(
     if not res.success:
         raise InfeasibleError(InfeasibleError.MILP_INFEASIBLE, f"XI: {res.message}")
     return ratings[res.x > 0.5].copy()
+
+
+def _rotation_roles(formation):
+    """Expand a formation into named role slots.
+
+    ``formation`` is a key of FORMATIONS or a dict mapping position
+    group to role count. Returns a list of (role, group) pairs, one
+    per XI slot, in group order. Roles in the same group are
+    interchangeable slots; the names only exist so a player can hold
+    at most one of them in a scenario.
+    """
+    if isinstance(formation, str):
+        if formation not in FORMATIONS:
+            raise ValueError(f"unknown formation: {formation}")
+        counts = FORMATIONS[formation]
+    else:
+        counts = dict(formation)
+    roles = []
+    for group, count in counts.items():
+        if count < 0:
+            raise ValueError(f"negative role count for {group}: {count}")
+        roles.extend((f"{group}{k + 1}", group) for k in range(count))
+    if not roles:
+        raise ValueError("formation has no roles")
+    return roles
+
+
+def plan_rotation(
+    ratings: pd.DataFrame,
+    formation: str | dict[str, int] = "4-3-3",
+    n_scenarios: int = 1,
+    availability: pd.Series | dict | None = None,
+    reserve_weight: float = 0.1,
+    gamma: float = 0.0,
+    idio_var: pd.Series | None = None,
+    value_col: str = "vaep_per90",
+    minutes_per_match: int = 90,
+) -> dict:
+    """Rotation-aware tactical squad: who plays which role, each match.
+
+    A scenario is one match. For every scenario the plan names a
+    starter for each role of the formation and one reserve per
+    position group: the best non-starting player in that group. A
+    player holds at most one role per scenario, so nobody is credited
+    with two jobs at once, and a reserve never starts in the scenario
+    it covers.
+
+    Minutes are whole matches: a starter plays ``minutes_per_match``
+    in that scenario. Total XI minutes are therefore conserved
+    exactly at ``len(roles) * minutes_per_match * n_scenarios``.
+    ``availability`` caps a player's total minutes across the plan
+    (a Series or dict keyed by player_id); a player with fewer than
+    one match of availability can still be a reserve, never a starter.
+
+    The objective maximizes summed starter value plus
+    ``reserve_weight`` times summed reserve value, where value is
+    ``value_col`` minus ``gamma`` times idiosyncratic variance, the
+    same adjusted value select_squad and select_xi use. Chemistry
+    effects are deliberately out: no measured chemistry term exists.
+
+    Returns a dict with the assignments and reserves DataFrames,
+    per-player minutes, totals, the maximized objective, and the
+    solver's mip gap and dual bound (the dual bound restated on the
+    maximization scale, so it bounds the objective from above).
+    """
+    if int(n_scenarios) < 1:
+        raise ValueError(f"n_scenarios must be positive, got {n_scenarios}")
+    n_scenarios = int(n_scenarios)
+    if reserve_weight < 0:
+        raise ValueError(f"reserve_weight must be nonnegative, got {reserve_weight}")
+    if minutes_per_match <= 0:
+        raise ValueError(f"minutes_per_match must be positive, got {minutes_per_match}")
+    roles = _rotation_roles(formation)
+    n_roles = len(roles)
+    role_groups = [g for _, g in roles]
+    groups = list(dict.fromkeys(role_groups))
+    group_index = {g: k for k, g in enumerate(groups)}
+    n_groups = len(groups)
+
+    mu = ratings[value_col].to_numpy(dtype=float)
+    if np.isnan(mu).any():
+        raise ValueError(f"NaN in {value_col}: cannot optimize on missing values")
+    player_groups = ratings["pos_group"].to_numpy()
+    player_ids = ratings["player_id"].to_numpy()
+    n = len(mu)
+    iv = (
+        idio_var.reindex(ratings["player_id"]).to_numpy(dtype=float)
+        if idio_var is not None
+        else np.zeros(n)
+    )
+    if np.isnan(iv).any():
+        raise ValueError("NaN in idio_var: cannot optimize on missing values")
+    u = mu - gamma * iv
+
+    avail = {}
+    if availability is not None:
+        items = availability.items() if hasattr(availability, "items") else availability
+        for pid, minutes in dict(items).items():
+            if pid not in set(player_ids.tolist()):
+                raise ValueError(f"availability names unknown player_id {pid}")
+            if minutes < 0:
+                raise ValueError(f"negative availability for player {pid}: {minutes}")
+            avail[pid] = float(minutes)
+    max_minutes = n_scenarios * minutes_per_match
+    avail_minutes = np.array(
+        [avail.get(pid, max_minutes) for pid in player_ids], dtype=float
+    )
+    avail_starts = np.floor(avail_minutes / minutes_per_match).astype(int)
+
+    # A group needs one more eligible player than its role count, or
+    # no reserve exists for it, and enough available starts to fill
+    # its roles in every scenario.
+    for g in groups:
+        need = role_groups.count(g)
+        eligible = np.where(player_groups == g)[0]
+        if len(eligible) < need + 1:
+            raise InfeasibleError(
+                InfeasibleError.ROTATION_NO_RESERVE,
+                f"{g} has {len(eligible)} players for {need} roles plus a reserve",
+            )
+        if int(avail_starts[eligible].sum()) < need * n_scenarios:
+            raise InfeasibleError(
+                InfeasibleError.ROTATION_AVAILABILITY,
+                f"{g} has {int(avail_starts[eligible].sum())} available starts "
+                f"for {need * n_scenarios} role slots",
+            )
+
+    # Variables: x[i, r, s] starter, z[i, g, s] designated reserve.
+    n_x = n * n_roles * n_scenarios
+    n_z = n * n_groups * n_scenarios
+
+    def x_idx(i, r, s):
+        return (i * n_roles + r) * n_scenarios + s
+
+    def z_idx(i, gi, s):
+        return n_x + (i * n_groups + gi) * n_scenarios + s
+
+    c = np.zeros(n_x + n_z)
+    lb = np.zeros(n_x + n_z)
+    ub = np.zeros(n_x + n_z)
+    for i in range(n):
+        for r, (role, g) in enumerate(roles):
+            for s in range(n_scenarios):
+                j = x_idx(i, r, s)
+                if player_groups[i] == g:
+                    ub[j] = 1.0
+                    c[j] = -u[i]
+        for gi, g in enumerate(groups):
+            for s in range(n_scenarios):
+                j = z_idx(i, gi, s)
+                if player_groups[i] == g:
+                    ub[j] = 1.0
+                    c[j] = -reserve_weight * u[i]
+
+    row_idx, col_idx, data = [], [], []
+    lb_rows, ub_rows = [], []
+    n_rows = [0]
+
+    def add_row(entries, lo, hi):
+        r = n_rows[0]
+        n_rows[0] += 1
+        for j, coef in entries:
+            row_idx.append(r)
+            col_idx.append(j)
+            data.append(coef)
+        lb_rows.append(lo)
+        ub_rows.append(hi)
+
+    # Each role filled exactly once per scenario.
+    for r in range(n_roles):
+        for s in range(n_scenarios):
+            add_row([(x_idx(i, r, s), 1.0) for i in range(n)], 1.0, 1.0)
+    # Each player at most one role per scenario.
+    for i in range(n):
+        for s in range(n_scenarios):
+            add_row([(x_idx(i, r, s), 1.0) for r in range(n_roles)], 0.0, 1.0)
+    # One designated reserve per group per scenario.
+    for gi in range(n_groups):
+        for s in range(n_scenarios):
+            add_row([(z_idx(i, gi, s), 1.0) for i in range(n)], 1.0, 1.0)
+    # A reserve does not start in the scenario it covers.
+    for gi, g in enumerate(groups):
+        group_roles = [r for r, (_, rg) in enumerate(roles) if rg == g]
+        for i in np.where(player_groups == g)[0]:
+            for s in range(n_scenarios):
+                entries = [(z_idx(i, gi, s), 1.0)]
+                entries += [(x_idx(i, r, s), 1.0) for r in group_roles]
+                add_row(entries, 0.0, 1.0)
+    # Availability: minutes played stay within the cap.
+    for i in range(n):
+        entries = [
+            (x_idx(i, r, s), float(minutes_per_match))
+            for r in range(n_roles)
+            for s in range(n_scenarios)
+        ]
+        add_row(entries, 0.0, float(avail_minutes[i]))
+
+    from scipy.sparse import coo_matrix
+
+    A = coo_matrix(
+        (data, (row_idx, col_idx)), shape=(n_rows[0], n_x + n_z)
+    ).tocsc()
+    res = milp(
+        c,
+        constraints=LinearConstraint(A, np.array(lb_rows), np.array(ub_rows)),
+        integrality=np.ones(n_x + n_z),
+        bounds=Bounds(lb, ub),
+    )
+    if not res.success:
+        raise InfeasibleError(
+            InfeasibleError.MILP_INFEASIBLE,
+            f"rotation: {res.message} (formation={formation}, "
+            f"scenarios={n_scenarios})",
+        )
+    x = (res.x[:n_x] > 0.5).reshape(n, n_roles, n_scenarios)
+    z = (res.x[n_x:] > 0.5).reshape(n, n_groups, n_scenarios)
+
+    assignments = []
+    for s in range(n_scenarios):
+        for r, (role, g) in enumerate(roles):
+            starters = np.where(x[:, r, s])[0]
+            i = int(starters[0])
+            assignments.append(
+                {
+                    "scenario": s + 1,
+                    "role": role,
+                    "pos_group": g,
+                    "player_id": player_ids[i],
+                    "minutes": minutes_per_match,
+                    "value": float(mu[i]),
+                }
+            )
+    reserves = []
+    for s in range(n_scenarios):
+        for gi, g in enumerate(groups):
+            picked = np.where(z[:, gi, s])[0]
+            i = int(picked[0])
+            reserves.append(
+                {
+                    "scenario": s + 1,
+                    "pos_group": g,
+                    "player_id": player_ids[i],
+                    "value": float(mu[i]),
+                }
+            )
+    assignments_df = pd.DataFrame(assignments)
+    reserves_df = pd.DataFrame(reserves)
+    starts = x.sum(axis=(1, 2)).astype(int)
+    player_minutes = pd.Series(
+        starts * minutes_per_match, index=pd.Index(player_ids, name="player_id"),
+        name="minutes",
+    )
+    total_value = float(assignments_df["value"].sum())
+    reserve_value = float(reserve_weight * reserves_df["value"].sum())
+    objective = float(-res.fun)
+    mip_gap = getattr(res, "mip_gap", None)
+    dual = getattr(res, "mip_dual_bound", None)
+    return {
+        "assignments": assignments_df,
+        "reserves": reserves_df,
+        "player_minutes": player_minutes,
+        "total_minutes": int(n_roles * minutes_per_match * n_scenarios),
+        "total_value": total_value,
+        "reserve_value": reserve_value,
+        "objective": objective,
+        "mip_gap": None if mip_gap is None else float(mip_gap),
+        "mip_dual_bound": None if dual is None else float(-dual),
+        "formation": formation,
+        "n_scenarios": n_scenarios,
+        "minutes_per_match": minutes_per_match,
+        "reserve_weight": float(reserve_weight),
+        "solver_status": int(res.status),
+        "solver_message": str(res.message),
+    }
+
+
+def validate_rotation_plan(
+    plan: dict,
+    ratings: pd.DataFrame,
+    formation: str | dict[str, int] = "4-3-3",
+    n_scenarios: int | None = None,
+    availability: pd.Series | dict | None = None,
+    minutes_per_match: int = 90,
+) -> list[str]:
+    """Check a rotation plan against the FC5 acceptance conditions.
+
+    Returns a list of violation strings; empty means the plan is
+    valid: every role filled once per scenario, no player in two
+    roles in one scenario, reserves never starting in the scenario
+    they cover, total XI minutes conserved, and availability limits
+    respected.
+    """
+    violations = []
+    roles = _rotation_roles(formation)
+    n_scenarios = n_scenarios if n_scenarios is not None else plan["n_scenarios"]
+    expected_minutes = len(roles) * minutes_per_match * n_scenarios
+    if plan["total_minutes"] != expected_minutes:
+        violations.append(
+            f"total minutes {plan['total_minutes']} != {expected_minutes}"
+        )
+    assignments = plan["assignments"]
+    reserves = plan["reserves"]
+    group_of = dict(zip(ratings["player_id"], ratings["pos_group"]))
+    for s in range(1, n_scenarios + 1):
+        block = assignments[assignments["scenario"] == s]
+        if len(block) != len(roles):
+            violations.append(f"scenario {s} has {len(block)} starters, not {len(roles)}")
+        if not block["player_id"].is_unique:
+            violations.append(f"scenario {s} assigns a player to two roles")
+        for _, row in block.iterrows():
+            role_group = dict(roles)[row["role"]]
+            if group_of.get(row["player_id"]) != role_group:
+                violations.append(
+                    f"scenario {s} role {row['role']} filled by a "
+                    f"{group_of.get(row['player_id'])} player"
+                )
+        starters = set(block["player_id"])
+        for _, res in reserves[reserves["scenario"] == s].iterrows():
+            if res["player_id"] in starters:
+                violations.append(
+                    f"scenario {s} reserve {res['player_id']} also starts"
+                )
+            if group_of.get(res["player_id"]) != res["pos_group"]:
+                violations.append(
+                    f"scenario {s} reserve {res['player_id']} is not "
+                    f"a {res['pos_group']}"
+                )
+    if int(assignments["minutes"].sum()) != expected_minutes:
+        violations.append("assigned minutes do not sum to the conserved total")
+    if availability is not None:
+        items = availability.items() if hasattr(availability, "items") else availability
+        for pid, cap in dict(items).items():
+            played = int(plan["player_minutes"].get(pid, 0))
+            if played > cap + 1e-9:
+                violations.append(
+                    f"player {pid} plays {played} minutes, over the {cap} cap"
+                )
+    return violations
 
 
 def squad_risk(selection: pd.DataFrame, Sigma: pd.DataFrame) -> float:
