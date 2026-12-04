@@ -214,3 +214,294 @@ def group_means(ratings: pd.DataFrame) -> pd.Series:
     part 1 records them as they are.
     """
     return ratings.groupby("pos_group")["vaep_per90_raw"].mean()
+
+
+# ---------------------------------------------------------------------------
+# Part 2 (Stage 3 U08): the implemented baselines.
+#
+# Part 1 froze the fixed shrinkage as the baseline and recorded the five
+# baselines as proposed specifications only. The functions below implement
+# them: raw, constant group mean, fixed shrink, empirical-Bayes tuned
+# shrink with k selected on genuinely earlier data, and an
+# uncertainty-aware forecast that blends the tuned forecast toward the
+# group target by kappa, also selected on earlier data only.
+# ---------------------------------------------------------------------------
+
+FIXED_SHRINK_K = ORIGINAL_SHRINK_K
+DEFAULT_K_GRID = (30.0, 90.0, 270.0, 900.0, 2700.0, 8100.0)
+DEFAULT_KAPPA_GRID = (0.0, 0.25, 0.5, 0.75, 1.0)
+MIN_CELL_PLAYERS = 5
+MIN_CELL_MINUTES = 900.0
+
+
+def aggregate_players(rows: pd.DataFrame) -> pd.DataFrame:
+    """One row per player: totals and observed per-90 from per-match rows.
+
+    ``rows`` carries match_id, match_date, player_id, vaep, minutes and
+    optionally pos_group. The returned frame carries player_id, vaep,
+    minutes, matches, vaep_per90_raw and pos_group (when present).
+    """
+    rows = rows.copy()
+    agg = rows.groupby("player_id", dropna=False).agg(
+        vaep=("vaep", "sum"),
+        minutes=("minutes", "sum"),
+        matches=("match_id", "nunique"),
+    ).reset_index()
+    agg["vaep_per90_raw"] = agg["vaep"] / agg["minutes"].clip(lower=1e-9) * 90.0
+    if "pos_group" in rows.columns:
+        first = (
+            rows.sort_values("match_date")
+            .groupby("player_id")["pos_group"]
+            .first()
+            .reset_index()
+        )
+        agg = agg.merge(first, on="player_id", how="left")
+    return agg
+
+
+def group_targets(
+    agg: pd.DataFrame,
+    min_players: int = MIN_CELL_PLAYERS,
+    min_minutes: float = MIN_CELL_MINUTES,
+) -> tuple[pd.Series, dict]:
+    """Hierarchical position-group targets with fallback for thin cells.
+
+    A group mean is used when the group carries at least ``min_players``
+    players and ``min_minutes`` total minutes; otherwise the player
+    falls back to the global mean. Returns the per-player target series
+    (indexed by player_id) and an info dict naming the fallback level
+    used for each player.
+    """
+    global_mean = float(agg["vaep_per90_raw"].mean())
+    stats = agg.groupby("pos_group").agg(
+        mean=("vaep_per90_raw", "mean"),
+        n_players=("player_id", "count"),
+        minutes=("minutes", "sum"),
+    )
+    targets = {}
+    levels = {}
+    for _, row in agg.iterrows():
+        group = row["pos_group"]
+        if group in stats.index:
+            s = stats.loc[group]
+            if int(s["n_players"]) >= min_players and float(s["minutes"]) >= min_minutes:
+                targets[row["player_id"]] = float(s["mean"])
+                levels[row["player_id"]] = "pos_group"
+                continue
+        targets[row["player_id"]] = global_mean
+        levels[row["player_id"]] = "global"
+    return pd.Series(targets, name="target"), {"global_mean": global_mean, "level": levels}
+
+
+def hierarchical_targets(
+    agg: pd.DataFrame,
+    role: pd.Series | None = None,
+    min_players: int = MIN_CELL_PLAYERS,
+    min_minutes: float = MIN_CELL_MINUTES,
+) -> tuple[pd.Series, dict]:
+    """Role-aware hierarchical targets: role, then group, then global.
+
+    ``role`` maps player_id to a finer role label than pos_group (for
+    example a detailed position). A role mean is used only when the
+    role cell is supported; otherwise the position-group target from
+    ``group_targets`` applies. With no role series this is exactly the
+    position-group hierarchy.
+    """
+    targets, info = group_targets(agg, min_players=min_players, min_minutes=min_minutes)
+    if role is None:
+        return targets, info
+    role = role.reindex(agg["player_id"])
+    frame = agg.copy()
+    frame["role"] = role.to_numpy()
+    frame = frame.dropna(subset=["role"])
+    stats = frame.groupby("role").agg(
+        mean=("vaep_per90_raw", "mean"),
+        n_players=("player_id", "count"),
+        minutes=("minutes", "sum"),
+    )
+    targets = targets.copy()
+    levels = dict(info["level"])
+    for _, row in frame.iterrows():
+        s = stats.loc[row["role"]]
+        if int(s["n_players"]) >= min_players and float(s["minutes"]) >= min_minutes:
+            targets[row["player_id"]] = float(s["mean"])
+            levels[row["player_id"]] = "role"
+    return targets, {"global_mean": info["global_mean"], "level": levels}
+
+
+def season_league_adjustment(
+    rows: pd.DataFrame,
+    min_players: int = MIN_CELL_PLAYERS,
+) -> dict:
+    """Shrunk season/league deviations, only where the data supports them.
+
+    Returns a dict keyed by (season_id, league) cell with the adjustment
+    to add to a forecast per-90. A cell contributes only when it holds
+    at least ``min_players`` players, and only when at least two cells
+    qualify (a single season or league offers no contrast to estimate).
+    Otherwise the result is empty, so the adjustment is exactly zero.
+    """
+    if "season_id" not in rows.columns and "league" not in rows.columns:
+        return {}
+    frame = rows.copy()
+    if "season_id" not in frame.columns:
+        frame["season_id"] = "all"
+    if "league" not in frame.columns:
+        frame["league"] = "all"
+    # Per-player per-cell rates first, so a frequent player cannot
+    # dominate a cell mean just by appearing more often.
+    cell_rows = (
+        frame.groupby(["season_id", "league", "player_id"])
+        .agg(vaep=("vaep", "sum"), minutes=("minutes", "sum"))
+        .reset_index()
+    )
+    cell_rows["vaep_per90_raw"] = (
+        cell_rows["vaep"] / cell_rows["minutes"].clip(lower=1e-9) * 90.0
+    )
+    global_mean = float(cell_rows["vaep_per90_raw"].mean())
+    cell_players = cell_rows.groupby(["season_id", "league"])["player_id"].nunique()
+    cell_mean = cell_rows.groupby(["season_id", "league"])["vaep_per90_raw"].mean()
+    supported = {
+        cell: float(cell_mean[cell] - global_mean)
+        for cell in cell_players.index
+        if int(cell_players[cell]) >= min_players
+    }
+    if len(supported) < 2:
+        return {}
+    # Shrink each deviation toward zero by cell support: a barely
+    # supported cell moves the forecast only a little.
+    out = {}
+    for cell, dev in supported.items():
+        n = int(cell_players[cell])
+        out[cell] = dev * n / (n + min_players)
+    return out
+
+
+def forecast_raw(agg: pd.DataFrame) -> pd.Series:
+    """Baseline: observed per-90, no shrinkage."""
+    return pd.Series(
+        agg["vaep_per90_raw"].to_numpy(),
+        index=agg["player_id"].to_numpy(),
+        name="raw",
+    )
+
+
+def forecast_group_mean(agg: pd.DataFrame, targets: pd.Series) -> pd.Series:
+    """Baseline: constant group target, no per-player signal."""
+    return pd.Series(
+        targets.reindex(agg["player_id"]).to_numpy(dtype=float),
+        index=agg["player_id"].to_numpy(),
+        name="group_mean",
+    )
+
+
+def forecast_fixed_shrink(
+    agg: pd.DataFrame, targets: pd.Series, k: float = FIXED_SHRINK_K
+) -> pd.Series:
+    """Baseline: the incumbent shrinkage, minutes / (minutes + k).
+
+    At k = 900 with plain position-group targets this reproduces
+    ratings.build_ratings exactly.
+    """
+    raw = agg["vaep_per90_raw"].to_numpy(dtype=float)
+    tgt = targets.reindex(agg["player_id"]).to_numpy(dtype=float)
+    minutes = agg["minutes"].to_numpy(dtype=float)
+    w = minutes / (minutes + k)
+    return pd.Series(
+        w * raw + (1.0 - w) * tgt,
+        index=agg["player_id"].to_numpy(),
+        name="fixed_shrink",
+    )
+
+
+def select_shrink_k(
+    fit_agg: pd.DataFrame,
+    select_agg: pd.DataFrame,
+    targets_fit: pd.Series,
+    k_grid: tuple[float, ...] = DEFAULT_K_GRID,
+) -> tuple[float, dict]:
+    """Choose the shrink strength on earlier data only.
+
+    Forecasts are built from the fit window and scored against the
+    select window realized per-90 (players present in both). The k
+    with the lowest select-window MSE wins; ties go to the smallest k.
+    Returns the chosen k and the MSE per k.
+    """
+    common = fit_agg.set_index("player_id").index.intersection(
+        select_agg.set_index("player_id").index
+    )
+    fit = fit_agg.set_index("player_id").loc[common]
+    sel = select_agg.set_index("player_id").loc[common]
+    realized = sel["vaep_per90_raw"].to_numpy(dtype=float)
+    scores = {}
+    for k in k_grid:
+        fc = forecast_fixed_shrink(
+            fit.reset_index(), targets_fit.reindex(fit.index), k=float(k)
+        )
+        pred = fc.reindex(fit.index).to_numpy(dtype=float)
+        scores[float(k)] = float(np.mean((pred - realized) ** 2))
+    best = min(scores, key=lambda k: (scores[k], k))
+    return best, scores
+
+
+def forecast_tuned_shrink(
+    agg: pd.DataFrame, targets: pd.Series, k: float
+) -> pd.Series:
+    """Empirical-Bayes tuned shrink: fixed-shrink form at the tuned k."""
+    out = forecast_fixed_shrink(agg, targets, k=float(k))
+    out.name = "empirical_bayes"
+    return out
+
+
+def select_kappa(
+    tuned: pd.Series,
+    targets: pd.Series,
+    realized: pd.Series,
+    kappa_grid: tuple[float, ...] = DEFAULT_KAPPA_GRID,
+) -> tuple[float, dict]:
+    """Choose the uncertainty blend on earlier data only.
+
+    kappa blends the tuned forecast toward the group target:
+    forecast = (1 - kappa) * tuned + kappa * target. The kappa with
+    the lowest MSE against the realized per-90 wins.
+    """
+    idx = tuned.index.intersection(realized.index)
+    t = tuned.reindex(idx).to_numpy(dtype=float)
+    g = targets.reindex(idx).to_numpy(dtype=float)
+    y = realized.reindex(idx).to_numpy(dtype=float)
+    scores = {}
+    for kappa in kappa_grid:
+        pred = (1.0 - float(kappa)) * t + float(kappa) * g
+        scores[float(kappa)] = float(np.mean((pred - y) ** 2))
+    best = min(scores, key=lambda k: (scores[k], k))
+    return best, scores
+
+
+def forecast_uncertainty_aware(
+    tuned: pd.Series, targets: pd.Series, kappa: float
+) -> pd.Series:
+    """Uncertainty-aware forecast: tuned forecast blended toward target.
+
+    At kappa = 0 this is exactly the tuned-shrink forecast.
+    """
+    out = (1.0 - float(kappa)) * tuned + float(kappa) * targets.reindex(tuned.index)
+    out.name = "uncertainty_aware"
+    return out
+
+
+def score_per90(forecast: pd.Series, realized_agg: pd.DataFrame) -> dict:
+    """Held-forward per-player error of a forecast against realized per-90.
+
+    Only players with realized rows are scored; the rest are reported
+    by the experiment as missing later appearances, never scored as 0.
+    """
+    realized = realized_agg.set_index("player_id")["vaep_per90_raw"]
+    idx = forecast.index.intersection(realized.index)
+    if len(idx) == 0:
+        return {"n": 0, "mse": float("nan"), "mae": float("nan")}
+    err = forecast.reindex(idx).to_numpy(dtype=float) - realized.reindex(idx).to_numpy(dtype=float)
+    return {
+        "n": int(len(idx)),
+        "mse": float(np.mean(err ** 2)),
+        "mae": float(np.mean(np.abs(err))),
+    }

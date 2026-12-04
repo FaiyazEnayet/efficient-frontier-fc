@@ -118,3 +118,76 @@ def exposure_summary(past: pd.DataFrame) -> pd.DataFrame:
         grouped["past_matches_played"],
         grouped["past_matches_available"])
     return grouped
+
+
+# ---------------------------------------------------------------------------
+# Part 2 (Stage 3 U08): the fitted exposure model.
+#
+# Part 1 defined the past-only quantities. The functions below fit them
+# over a window of past matches and project predicted minutes over a
+# future horizon, keeping intrinsic per-90 value separate from predicted
+# future total exposure.
+# ---------------------------------------------------------------------------
+
+
+def fit_exposure(
+    rows: pd.DataFrame, cutoff, horizon_matches: int
+) -> pd.DataFrame:
+    """Availability per player from past matches only.
+
+    ``rows`` carries match_id, match_date, player_id and minutes and
+    must contain only matches strictly before ``cutoff`` (a later row
+    raises ValueError). ``horizon_matches`` is the number of future
+    matches to project over. Returns one row per player with
+    participation_rate, mean_minutes_when_played, pred_minutes and
+    pred_appearances, plus the window match count for audit.
+    """
+    rows = rows.copy()
+    rows["match_date"] = pd.to_datetime(rows["match_date"])
+    cutoff = pd.to_datetime(cutoff)
+    if (rows["match_date"] >= cutoff).any():
+        bad = rows.loc[rows["match_date"] >= cutoff, "match_date"].min()
+        raise ValueError(
+            f"exposure fit received rows at or after the cutoff "
+            f"(earliest {bad.date()}); past matches only"
+        )
+    window_matches = int(rows["match_id"].nunique())
+    if window_matches == 0:
+        raise ValueError("exposure fit received no past matches")
+    appeared = (
+        rows[rows["minutes"] > 0]
+        .groupby("player_id")
+        .agg(
+            appearances=("match_id", "nunique"),
+            mean_minutes_when_played=("minutes", "mean"),
+        )
+    )
+    players = pd.DataFrame({"player_id": sorted(rows["player_id"].unique())})
+    out = players.merge(appeared, on="player_id", how="left")
+    out["appearances"] = out["appearances"].fillna(0).astype(int)
+    out["mean_minutes_when_played"] = out["mean_minutes_when_played"].fillna(0.0)
+    out["participation_rate"] = out["appearances"] / window_matches
+    out["pred_appearances"] = out["participation_rate"] * float(horizon_matches)
+    out["pred_minutes"] = (
+        out["participation_rate"]
+        * out["mean_minutes_when_played"]
+        * float(horizon_matches)
+    )
+    out["window_matches"] = window_matches
+    return out
+
+
+def predicted_totals(
+    forecast_per90: pd.Series, exposure: pd.DataFrame
+) -> pd.DataFrame:
+    """Predicted future total VAEP, keeping per-90 and exposure separate.
+
+    Returns one row per player with forecast_per90, pred_minutes and
+    pred_total_vaep = forecast_per90 / 90 * pred_minutes. The intrinsic
+    rate and the exposure forecast stay visible side by side, so a
+    reader can see which half of the prediction is doing the work.
+    """
+    frame = exposure[["player_id", "pred_minutes"]].copy()
+    frame["forecast_per90"] = frame["player_id"].map(forecast_per90)
+    frame["pred_total_vaep"] = frame["forecast_per90"] / 90.0 * frame["pred_minutes"]
+    return frame
