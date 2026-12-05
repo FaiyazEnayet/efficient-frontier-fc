@@ -12,6 +12,14 @@ effc.ratings.covariance.fit_factor_model). It does NOT penalize full
 covariance: the covariance diagonal is total variance, not
 idiosyncratic variance, and must never be passed as idio_var. Full
 factor covariance is reported ex post by squad_risk.
+
+Uncertainty objective (Stage 3 U10 part 1): selection can instead
+maximize the lower confidence bound, summed value minus kappa times
+summed per-player uncertainty, where uncertainty is the standard error
+of the player's VAEP/90 estimated from prior real-match panels only
+(see effc.ratings.covariance.estimate_player_uncertainty). kappa = 0
+recovers the nominal result exactly. The two penalties compose: the
+objective is mu - gamma * idio_var - kappa * uncertainty.
 """
 
 from __future__ import annotations
@@ -55,7 +63,8 @@ class InfeasibleError(RuntimeError):
         super().__init__(msg)
 
 
-def _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var):
+def _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var,
+                     uncertainty=None):
     """Fail fast on inputs that can never yield a valid squad.
 
     Every requested quota is enforced: a quota on an empty group is an
@@ -72,6 +81,12 @@ def _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var):
     for name, arr in (("vaep_per90", mu), ("wage_eur", wage), ("idio_var", idio_var)):
         if np.isnan(np.asarray(arr, dtype=float)).any():
             raise ValueError(f"NaN in {name}: cannot optimize on missing values")
+    if uncertainty is not None:
+        unc = np.asarray(uncertainty, dtype=float)
+        if np.isnan(unc).any():
+            raise ValueError("NaN in uncertainty: cannot optimize on missing values")
+        if (unc < 0).any():
+            raise ValueError("negative uncertainty: standard errors cannot be negative")
     if np.isnan(budget):
         raise ValueError("NaN budget")
     total_min = 0
@@ -106,10 +121,25 @@ def _milp_select(
     quota: dict[str, int],
     gamma: float,
     idio_var: np.ndarray,
+    kappa: float = 0.0,
+    uncertainty: np.ndarray | None = None,
 ) -> np.ndarray:
-    _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var)
+    if kappa < 0:
+        raise ValueError(f"kappa must be nonnegative, got {kappa}")
+    _validate_inputs(
+        mu, wage, groups, budget, n_pick, quota, idio_var,
+        uncertainty=uncertainty,
+    )
     n = len(mu)
-    c = -(mu - gamma * idio_var)  # minimize negative utility
+    unc = (
+        np.asarray(uncertainty, dtype=float)
+        if uncertainty is not None
+        else np.zeros(n)
+    )
+    # Lower confidence bound: kappa = 0 subtracts exactly 0, so the
+    # nominal objective (and therefore the nominal squad) is recovered
+    # exactly, not approximately.
+    c = -(mu - gamma * idio_var - kappa * unc)  # minimize negative utility
     A_rows, lb, ub = [], [], []
     A_rows.append(wage)
     lb.append(0.0)
@@ -148,6 +178,8 @@ def select_squad(
     gamma: float = 0.0,
     idio_var: pd.Series | None = None,
     value_col: str = "vaep_per90",
+    kappa: float = 0.0,
+    uncertainty: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Optimal squad under a wage budget. Returns selected rows.
 
@@ -155,6 +187,13 @@ def select_squad(
     per-90 rate objective used by the efficient frontier. The backtest
     (FC3) passes an exposure-weighted column so selection and evaluation
     share one objective: expected total VAEP.
+
+    ``kappa`` applies the lower-confidence-bound objective: each
+    player's value is reduced by ``kappa`` times their uncertainty
+    (see ``effc.ratings.covariance.estimate_player_uncertainty``).
+    ``kappa = 0`` recovers the nominal squad exactly. Uncertainty is a
+    Series indexed by player_id; players missing from it raise, they
+    are never silently treated as certain.
     """
     quota = quota or POS_QUOTA
     mu = ratings[value_col].to_numpy(dtype=float)
@@ -165,7 +204,15 @@ def select_squad(
         if idio_var is not None
         else np.zeros(len(mu))
     )
-    sel = _milp_select(mu, wage, groups, budget, squad_size, quota, gamma, iv)
+    unc = (
+        uncertainty.reindex(ratings["player_id"]).to_numpy(dtype=float)
+        if uncertainty is not None
+        else None
+    )
+    sel = _milp_select(
+        mu, wage, groups, budget, squad_size, quota, gamma, iv,
+        kappa=kappa, uncertainty=unc,
+    )
     return ratings[sel].copy()
 
 
@@ -175,20 +222,34 @@ def efficient_frontier(
     gamma: float = 0.0,
     idio_var: pd.Series | None = None,
     squad_size: int = SQUAD_SIZE,
+    kappa: float = 0.0,
+    uncertainty: pd.Series | None = None,
+    quota: dict[str, int] | None = None,
 ) -> pd.DataFrame:
     """Max expected squad VAEP/90 at each wage budget."""
     rows = []
     for b in budgets:
         try:
-            squad = select_squad(ratings, float(b), squad_size, gamma=gamma, idio_var=idio_var)
+            squad = select_squad(
+                ratings, float(b), squad_size, quota, gamma=gamma,
+                idio_var=idio_var, kappa=kappa, uncertainty=uncertainty,
+            )
         except RuntimeError:
             continue
+        mu = squad["vaep_per90"].to_numpy(dtype=float)
+        unc = (
+            uncertainty.reindex(squad["player_id"]).to_numpy(dtype=float)
+            if uncertainty is not None
+            else np.zeros(len(mu))
+        )
         rows.append(
             {
                 "budget": b,
                 "exp_vaep_per90": squad["vaep_per90"].sum(),
                 "wage_bill": squad["wage_eur"].sum(),
                 "n_players": len(squad),
+                "kappa": float(kappa),
+                "lcb_value": float((mu - kappa * unc).sum()),
             }
         )
     return pd.DataFrame(rows)
@@ -197,6 +258,8 @@ def efficient_frontier(
 def select_xi(
     ratings: pd.DataFrame, formation: str = "4-3-3", gamma: float = 0.0,
     idio_var: pd.Series | None = None,
+    kappa: float = 0.0,
+    uncertainty: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Best XI for a formation: exact position counts, max expected VAEP."""
     quota = FORMATIONS[formation]
@@ -207,17 +270,28 @@ def select_xi(
         if idio_var is not None
         else np.zeros(len(mu))
     )
+    unc = (
+        uncertainty.reindex(ratings["player_id"]).to_numpy(dtype=float)
+        if uncertainty is not None
+        else np.zeros(len(mu))
+    )
     n = len(mu)
     for name, arr in (("vaep_per90", mu), ("idio_var", iv)):
         if np.isnan(np.asarray(arr, dtype=float)).any():
             raise ValueError(f"NaN in {name}: cannot optimize on missing values")
+    if np.isnan(unc).any():
+        raise ValueError("NaN in uncertainty: cannot optimize on missing values")
+    if (unc < 0).any():
+        raise ValueError("negative uncertainty: standard errors cannot be negative")
+    if kappa < 0:
+        raise ValueError(f"kappa must be nonnegative, got {kappa}")
     for g, q in quota.items():
         if q > 0 and int((groups == g).sum()) == 0:
             raise InfeasibleError(
                 InfeasibleError.EMPTY_GROUP,
                 f"formation needs {q} {g} but the pool has no {g} players",
             )
-    c = -(mu - gamma * iv)
+    c = -(mu - gamma * iv - kappa * unc)
     A_rows, lb, ub = [], [], []
     for g, q in quota.items():
         A_rows.append((groups == g).astype(float))
@@ -583,6 +657,30 @@ def squad_risk(selection: pd.DataFrame, Sigma: pd.DataFrame) -> float:
     w = np.ones(len(ids)) / len(ids)
     S = Sigma.loc[ids, ids].to_numpy()
     return float(np.sqrt(w @ S @ w))
+
+
+def describe_lcb_objective(kappa: float) -> dict:
+    """Name the lower-confidence-bound objective the MILP optimizes.
+
+    The MILP maximizes summed (value minus kappa times per-player
+    uncertainty), where uncertainty is the standard error of the
+    player's VAEP/90 estimated from prior real-match panels only.
+    kappa = 0 is the nominal objective. Callers record this dict
+    alongside results so a reader never mistakes the LCB penalty for
+    a covariance objective or for the gamma variance penalty.
+    """
+    if kappa < 0:
+        raise ValueError(f"kappa must be nonnegative, got {kappa}")
+    return {
+        "objective": (
+            "maximize summed lower confidence bound (value minus "
+            "kappa times per-player uncertainty); uncertainty is the "
+            "standard error of VAEP/90 from prior real-match panels"
+        ),
+        "risk_term": "linear_uncertainty_penalty",
+        "full_covariance": "ex_post_squad_risk",
+        "kappa": float(kappa),
+    }
 
 
 def describe_risk_objective(gamma: float) -> dict:

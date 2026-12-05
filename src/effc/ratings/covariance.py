@@ -100,6 +100,172 @@ def fit_factor_model(
     return Sigma, info
 
 
+def estimate_player_uncertainty(
+    panel: pd.DataFrame,
+    shrink: float = 5.0,
+    minutes_panel: pd.DataFrame | None = None,
+) -> tuple[pd.Series, dict]:
+    """Per-player uncertainty of the VAEP/90 estimate, from one panel only.
+
+    The panel is a matches x players frame of VAEP/90 (see
+    ``match_vaep_panel``); missing means the player did not play that
+    match. Uncertainty is the standard error of the player's mean
+    VAEP/90: the per-match spread shrunk toward the cross-sectional
+    mean spread for players with few matches, divided by the square
+    root of the effective match count (matches plus ``shrink``). The
+    effective count keeps a one-match player at a finite, positive
+    uncertainty instead of zero: a player seen once has not earned a
+    precise rating.
+
+    Only the panel passed in is used. Callers must pass a training-side
+    panel; nothing here reaches into held-out matches. The leakage gate
+    is the caller's choice of panel, and it is stated here so no later
+    reader mistakes this for a whole-season estimate.
+
+    Returns (uncertainty, info). ``uncertainty`` is a Series indexed by
+    player_id. ``info`` carries the match count, the shrunk per-match
+    spread and, when ``minutes_panel`` is given, total minutes per
+    player.
+    """
+    if panel.empty or panel.shape[1] == 0:
+        raise ValueError("estimate_player_uncertainty needs a non-empty panel")
+    if shrink < 0:
+        raise ValueError(f"shrink must be nonnegative, got {shrink}")
+    n = panel.notna().sum()
+    spread = panel.std(ddof=1)
+    mean_spread = float(np.nanmean(spread.to_numpy()))
+    if not np.isfinite(mean_spread) or mean_spread <= 0:
+        # A panel with no within-player variation (or a single match
+        # for every player) carries no spread to shrink toward; use a
+        # unit spread so uncertainty stays positive and ordered by
+        # match count alone.
+        mean_spread = 1.0
+    spread = spread.fillna(mean_spread)
+    w = n / (n + shrink)
+    spread_shrunk = w * spread + (1 - w) * mean_spread
+    uncertainty = spread_shrunk / np.sqrt(n + shrink)
+    uncertainty = uncertainty.rename("uncertainty")
+    info = {
+        "n_matches": n,
+        "spread": spread_shrunk.rename("spread"),
+        "mean_spread": mean_spread,
+        "shrink": float(shrink),
+        "n_players": int(panel.shape[1]),
+    }
+    if minutes_panel is not None:
+        mins = minutes_panel.reindex(
+            index=panel.index, columns=panel.columns
+        ).fillna(0.0)
+        info["total_minutes"] = mins.sum(axis=0).rename("total_minutes")
+    return uncertainty, info
+
+
+def check_psd(Sigma: pd.DataFrame, tol: float = 1e-8) -> dict:
+    """Numeric PSD check for a modelled covariance matrix.
+
+    Returns the smallest eigenvalue of the symmetrised matrix, the
+    largest asymmetry, and whether the matrix is positive
+    semidefinite within ``tol``. A factor-model covariance is PSD by
+    construction; this check is the acceptance test that says so with
+    numbers instead of by assertion.
+    """
+    if Sigma.empty:
+        raise ValueError("check_psd needs a non-empty covariance matrix")
+    if Sigma.shape[0] != Sigma.shape[1]:
+        raise ValueError(
+            f"covariance must be square, got shape {Sigma.shape}"
+        )
+    S = Sigma.to_numpy(dtype=float)
+    if np.isnan(S).any():
+        raise ValueError("NaN in covariance: cannot check PSD")
+    asymmetry = float(np.max(np.abs(S - S.T))) if S.size else 0.0
+    sym = 0.5 * (S + S.T)
+    min_eig = float(np.linalg.eigvalsh(sym)[0])
+    return {
+        "is_psd": bool(min_eig >= -tol),
+        "min_eigenvalue": min_eig,
+        "max_abs_asymmetry": asymmetry,
+        "is_symmetric": bool(asymmetry <= tol),
+        "n": int(S.shape[0]),
+        "tol": float(tol),
+    }
+
+
+def covariance_predictive_check(
+    panel_train: pd.DataFrame,
+    panel_test: pd.DataFrame,
+    Sigma: pd.DataFrame,
+    min_joint: int = 4,
+) -> dict:
+    """Does the modelled covariance predict held-out co-movement?
+
+    Same-match panel correlations can be mechanical: two players who
+    share matches co-move in-sample partly because the value in one
+    match is split between the actions in it, and partly because they
+    share a team. A covariance that only describes the matches it was
+    fitted on is not evidence of real pairwise risk. This check
+    compares, over player pairs, the modelled covariance against the
+    covariance realised on held-out matches the model never saw, and
+    does the same for the naive training-sample covariance, which is
+    the purely mechanical same-match baseline. If the modelled
+    covariance correlates with held-out co-movement and the naive one
+    does not, the factor structure carries real signal; if neither
+    does, the in-sample co-movement does not generalise.
+
+    Returns the Pearson correlation and the regression slope of
+    realised held-out covariance on modelled covariance, the same two
+    numbers for the naive training covariance, and the pair count.
+    Correlations are NaN when too few pairs qualify.
+    """
+    if min_joint < 2:
+        raise ValueError(f"min_joint must be at least 2, got {min_joint}")
+    players = [p for p in Sigma.index if p in panel_train.columns
+               and p in panel_test.columns]
+    modelled, realised, naive = [], [], []
+    for a_pos in range(len(players)):
+        for b_pos in range(a_pos + 1, len(players)):
+            a, b = players[a_pos], players[b_pos]
+            test_pair = panel_test[[a, b]].dropna()
+            if len(test_pair) < min_joint:
+                continue
+            train_pair = panel_train[[a, b]].dropna()
+            if len(train_pair) < min_joint:
+                continue
+            realised.append(float(np.cov(
+                test_pair[a].to_numpy(), test_pair[b].to_numpy(),
+                ddof=1)[0, 1]))
+            modelled.append(float(Sigma.loc[a, b]))
+            naive.append(float(np.cov(
+                train_pair[a].to_numpy(), train_pair[b].to_numpy(),
+                ddof=1)[0, 1]))
+    result = {
+        "n_pairs": len(modelled),
+        "min_joint": int(min_joint),
+    }
+    if len(modelled) < 3:
+        result.update({
+            "modelled_corr": float("nan"),
+            "modelled_slope": float("nan"),
+            "naive_corr": float("nan"),
+            "naive_slope": float("nan"),
+            "insufficient_pairs": True,
+        })
+        return result
+    result["insufficient_pairs"] = False
+    for name, xs in (("modelled", modelled), ("naive", naive)):
+        x = np.asarray(xs, dtype=float)
+        y = np.asarray(realised, dtype=float)
+        if np.std(x) == 0 or np.std(y) == 0:
+            corr, slope = float("nan"), float("nan")
+        else:
+            corr = float(np.corrcoef(x, y)[0, 1])
+            slope = float(np.cov(x, y, ddof=1)[0, 1]
+                          / (np.var(x, ddof=1) + 1e-12))
+        result[f"{name}_corr"] = corr
+        result[f"{name}_slope"] = slope
+    return result
+
+
 def variance_decomposition(
     Sigma: pd.DataFrame, info: dict
 ) -> pd.DataFrame:
