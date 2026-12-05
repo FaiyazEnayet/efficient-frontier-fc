@@ -115,6 +115,9 @@ class IdentityReranker:
     def adjust(self, episode, forecast: dict) -> pd.Series:
         return forecast["totals"]
 
+    def predicted_per90(self, episode, forecast: dict) -> pd.Series:
+        return forecast["per90"]
+
 
 class GroupBlendReranker:
     """Blend the per-90 forecast toward the position-group target.
@@ -134,10 +137,13 @@ class GroupBlendReranker:
     def fit(self, episodes) -> "GroupBlendReranker":
         return self
 
-    def adjust(self, episode, forecast: dict) -> pd.Series:
-        per90 = (1.0 - self.alpha) * forecast["per90"] + self.alpha * forecast[
+    def predicted_per90(self, episode, forecast: dict) -> pd.Series:
+        return (1.0 - self.alpha) * forecast["per90"] + self.alpha * forecast[
             "targets"
         ].reindex(forecast["per90"].index)
+
+    def adjust(self, episode, forecast: dict) -> pd.Series:
+        per90 = self.predicted_per90(episode, forecast)
         return (per90 / 90.0 * forecast["pred_minutes"]).rename("expected_total")
 
 
@@ -158,10 +164,13 @@ class ReshrinkReranker:
     def fit(self, episodes) -> "ReshrinkReranker":
         return self
 
-    def adjust(self, episode, forecast: dict) -> pd.Series:
-        per90 = pv.forecast_fixed_shrink(
+    def predicted_per90(self, episode, forecast: dict) -> pd.Series:
+        return pv.forecast_fixed_shrink(
             forecast["agg"], forecast["targets"], k=self.k
         )
+
+    def adjust(self, episode, forecast: dict) -> pd.Series:
+        per90 = self.predicted_per90(episode, forecast)
         return (per90 / 90.0 * forecast["pred_minutes"]).rename("expected_total")
 
 
@@ -277,6 +286,11 @@ class PairwiseRanker:
         scores = self._scores(episode, forecast)
         return rerank_values(forecast["totals"], scores)
 
+    def predicted_per90(self, episode, forecast: dict) -> pd.Series:
+        # A pure rerank reassigns totals without touching the rate
+        # forecast, so the per-90 behind the ranker is the base one.
+        return forecast["per90"]
+
 
 def default_candidates() -> list:
     """The candidate reranker family part 1 validates."""
@@ -331,13 +345,27 @@ def validate_reranker_inputs(columns) -> bool:
     return pv.validate_candidate_columns(columns)
 
 
-def _policy_for(reranker) -> callable:
+def policy_for(reranker) -> callable:
+    """Wrap a fitted reranker as a harness policy.
+
+    Returns the predicted totals plus the per-90 behind them, so
+    the tradeoff table can put prediction error next to regret for
+    every policy, including rerankers. Rerankers that only reassign
+    totals report the unchanged base per-90.
+    """
     def policy(episode):
         forecast = build_base_forecast(episode)
-        return reranker.adjust(episode, forecast)
+        return {
+            "totals": reranker.adjust(episode, forecast),
+            "per90": reranker.predicted_per90(episode, forecast),
+        }
 
     policy.__name__ = f"reranker_{reranker.name}"
     return policy
+
+
+def _policy_for(reranker) -> callable:
+    return policy_for(reranker)
 
 
 def identity_policy(episode) -> dict:
