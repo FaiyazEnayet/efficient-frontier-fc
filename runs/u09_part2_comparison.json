@@ -1,0 +1,1104 @@
+{
+  "budgets": [
+    300000.0,
+    500000.0
+  ],
+  "episodes": [
+    {
+      "budgets": [
+        300000.0,
+        500000.0
+      ],
+      "decision_date": "2016-01-16",
+      "episode_id": "ep03",
+      "eval_match_ids": [
+        8,
+        9
+      ],
+      "horizon_matches": 2,
+      "min_minutes": 180.0,
+      "n_eligible": 40,
+      "quota": {
+        "DEF": 6,
+        "FWD": 4,
+        "GK": 2,
+        "MID": 6
+      },
+      "split": "test",
+      "squad_size": 23,
+      "train_match_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "budgets": [
+        300000.0,
+        500000.0
+      ],
+      "decision_date": "2016-03-05",
+      "episode_id": "ep04",
+      "eval_match_ids": [
+        10,
+        11
+      ],
+      "horizon_matches": 2,
+      "min_minutes": 180.0,
+      "n_eligible": 40,
+      "quota": {
+        "DEF": 6,
+        "FWD": 4,
+        "GK": 2,
+        "MID": 6
+      },
+      "split": "test",
+      "squad_size": 23,
+      "train_match_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  ],
+  "episodes_digest": "ff450caffa194eb2",
+  "expected_digest": "ff450caffa194eb2",
+  "exposure_strata": [
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 9.780000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 9.780000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25",
+      "stratum": "high"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.318,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 10.626000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.318,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 10.626000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5",
+      "stratum": "high"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.318,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 10.626000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.318,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 10.626000000000001,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75",
+      "stratum": "high"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.0,
+      "n_episodes": 2,
+      "policy": "group_mean",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 8.326,
+      "n_episodes": 2,
+      "policy": "group_mean",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 11.760000000000002,
+      "n_episodes": 2,
+      "policy": "group_mean",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.0,
+      "n_episodes": 2,
+      "policy": "group_mean",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 7.618,
+      "n_episodes": 2,
+      "policy": "group_mean",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 12.312000000000001,
+      "n_episodes": 2,
+      "policy": "group_mean",
+      "stratum": "high"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "identity",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "identity",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 9.780000000000001,
+      "n_episodes": 2,
+      "policy": "identity",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "identity",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "identity",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 9.780000000000001,
+      "n_episodes": 2,
+      "policy": "identity",
+      "stratum": "high"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 16.278000000000002,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 5.808000000000001,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 16.278000000000002,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 5.808000000000001,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker",
+      "stratum": "high"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.318,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 10.626000000000001,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 0.318,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 6.844000000000001,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 10.626000000000001,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700",
+      "stratum": "high"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "reshrink_k90",
+      "stratum": "low"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 9.046,
+      "n_episodes": 2,
+      "policy": "reshrink_k90",
+      "stratum": "mid"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 8.309999999999999,
+      "n_episodes": 2,
+      "policy": "reshrink_k90",
+      "stratum": "high"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 0.942,
+      "mean_policy_realized": 1.26,
+      "n_episodes": 2,
+      "policy": "reshrink_k90",
+      "stratum": "low"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 17.608000000000004,
+      "mean_policy_realized": 9.046,
+      "n_episodes": 2,
+      "policy": "reshrink_k90",
+      "stratum": "mid"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_realized": 10.116,
+      "mean_policy_realized": 8.309999999999999,
+      "n_episodes": 2,
+      "policy": "reshrink_k90",
+      "stratum": "high"
+    }
+  ],
+  "findings": {
+    "best_mean_test_regret": 5.32,
+    "best_test_policy": "pairwise_ranker",
+    "headline": "On the held-out test episodes the pairwise_ranker realises the lowest mean regret (5.32, incumbent 10.78). Better per-player prediction error does not rank these squad decisions: the group-mean policy predicts worse per-90 and picks better squads, and the pairwise ranker predicts identically to the incumbent and picks far better squads.",
+    "n_test_pairs_per_policy": 4,
+    "pairwise_ranker_note": "pairwise_ranker is a pure rerank, so its per-90 prediction error equals the incumbent's (0.1044), yet its mean test regret is 5.32 against the incumbent's 10.78: prediction error is blind to the decision improvement",
+    "prediction_error_vs_regret": [
+      "group_mean has worse per-90 prediction error than the incumbent (0.1118 vs 0.1044) and better regret (8.66 vs 10.78)",
+      "reshrink_k90 has worse per-90 prediction error than the incumbent (0.1216 vs 0.1044) and better regret (10.05 vs 10.78)"
+    ],
+    "sample_size_caveat": "Two test episodes (four paired episode-budget rows). Intervals exclude zero where stated, but the finding rests on two later decisions, not a large sample.",
+    "spo_plus": "SPO+ structured-loss comparison not run: the data gate fails with 4 training decisions for 3 features (only 4 training decisions, need at least 10; only 4 training decisions for 3 features, need at least 9 (3 per feature)). A structured loss contributes one loss term per whole decision, unlike pairwise ranking, which learns from hundreds of pairs per episode, so two training episodes cannot identify it. The SPO+ trainer is implemented and verified on synthetic decisions; the comparison runs once more episodes exist."
+  },
+  "horizon_matches": 2,
+  "min_minutes": 180.0,
+  "n_test_episodes": 2,
+  "n_train_episodes": 2,
+  "paired_realized": {
+    "group_blend_0.25": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": -1.2659999999999973,
+        "ci_low": -2.9040000000000017,
+        "mean_difference": -2.1240000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.25",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.0,
+        "ci_low": 0.0,
+        "mean_difference": 0.0,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.25",
+        "policy_b": "identity"
+      }
+    },
+    "group_blend_0.5": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": -1.2659999999999973,
+        "ci_low": -3.096000000000002,
+        "mean_difference": -2.2200000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.5",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.0,
+        "ci_low": -0.19200000000000017,
+        "mean_difference": -0.09600000000000009,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.5",
+        "policy_b": "identity"
+      }
+    },
+    "group_blend_0.75": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": -1.2659999999999973,
+        "ci_low": -3.096000000000002,
+        "mean_difference": -2.2200000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.75",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.0,
+        "ci_low": -0.19200000000000017,
+        "mean_difference": -0.09600000000000009,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.75",
+        "policy_b": "identity"
+      }
+    },
+    "group_mean": {
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 2.9040000000000017,
+        "ci_low": 1.2659999999999973,
+        "mean_difference": 2.1240000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_mean",
+        "policy_b": "identity"
+      }
+    },
+    "pairwise_ranker": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": 4.692,
+        "ci_low": 1.984,
+        "mean_difference": 3.338,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "pairwise_ranker",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 7.320000000000002,
+        "ci_low": 3.603999999999999,
+        "mean_difference": 5.462000000000001,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "pairwise_ranker",
+        "policy_b": "identity"
+      }
+    },
+    "reshrink_k2700": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": -1.2659999999999973,
+        "ci_low": -3.096000000000002,
+        "mean_difference": -2.2200000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k2700",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.0,
+        "ci_low": -0.19200000000000017,
+        "mean_difference": -0.09600000000000009,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k2700",
+        "policy_b": "identity"
+      }
+    },
+    "reshrink_k90": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": -0.38099999999999845,
+        "ci_low": -2.3250000000000037,
+        "mean_difference": -1.3920000000000021,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k90",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.911999999999999,
+        "ci_low": 0.5519999999999978,
+        "mean_difference": 0.7319999999999984,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k90",
+        "policy_b": "identity"
+      }
+    }
+  },
+  "paired_regret": {
+    "group_blend_0.25": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": 2.9040000000000017,
+        "ci_low": 1.2659999999999973,
+        "mean_difference": 2.1240000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.25",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.0,
+        "ci_low": 0.0,
+        "mean_difference": 0.0,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.25",
+        "policy_b": "identity"
+      }
+    },
+    "group_blend_0.5": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": 3.096000000000002,
+        "ci_low": 1.2659999999999973,
+        "mean_difference": 2.2200000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.5",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.19200000000000017,
+        "ci_low": 0.0,
+        "mean_difference": 0.09600000000000009,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.5",
+        "policy_b": "identity"
+      }
+    },
+    "group_blend_0.75": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": 3.096000000000002,
+        "ci_low": 1.2659999999999973,
+        "mean_difference": 2.2200000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.75",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.19200000000000017,
+        "ci_low": 0.0,
+        "mean_difference": 0.09600000000000009,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_blend_0.75",
+        "policy_b": "identity"
+      }
+    },
+    "group_mean": {
+      "vs_identity": {
+        "budget": null,
+        "ci_high": -1.2659999999999973,
+        "ci_low": -2.9040000000000017,
+        "mean_difference": -2.1240000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "group_mean",
+        "policy_b": "identity"
+      }
+    },
+    "pairwise_ranker": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": -1.984,
+        "ci_low": -4.692,
+        "mean_difference": -3.338,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "pairwise_ranker",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": -3.603999999999999,
+        "ci_low": -7.320000000000002,
+        "mean_difference": -5.462000000000001,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "pairwise_ranker",
+        "policy_b": "identity"
+      }
+    },
+    "reshrink_k2700": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": 3.096000000000002,
+        "ci_low": 1.2659999999999973,
+        "mean_difference": 2.2200000000000006,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k2700",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": 0.19200000000000017,
+        "ci_low": 0.0,
+        "mean_difference": 0.09600000000000009,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k2700",
+        "policy_b": "identity"
+      }
+    },
+    "reshrink_k90": {
+      "vs_group_mean": {
+        "budget": null,
+        "ci_high": 2.3250000000000037,
+        "ci_low": 0.38099999999999845,
+        "mean_difference": 1.3920000000000021,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k90",
+        "policy_b": "group_mean"
+      },
+      "vs_identity": {
+        "budget": null,
+        "ci_high": -0.5519999999999978,
+        "ci_low": -0.911999999999999,
+        "mean_difference": -0.7319999999999984,
+        "n_boot": 2000,
+        "n_pairs": 4,
+        "policy_a": "reshrink_k90",
+        "policy_b": "identity"
+      }
+    }
+  },
+  "per_episode_regret": [
+    {
+      "budget": 300000.0,
+      "episode_id": "ep03",
+      "group_blend_0.25": 9.432000000000002,
+      "group_blend_0.5": 9.432000000000002,
+      "group_blend_0.75": 9.432000000000002,
+      "group_mean": 7.103999999999999,
+      "identity": 9.432000000000002,
+      "pairwise_ranker": 5.828000000000003,
+      "reshrink_k2700": 9.432000000000002,
+      "reshrink_k90": 8.520000000000003
+    },
+    {
+      "budget": 500000.0,
+      "episode_id": "ep03",
+      "group_blend_0.25": 9.432000000000002,
+      "group_blend_0.5": 9.432000000000002,
+      "group_blend_0.75": 9.432000000000002,
+      "group_mean": 8.520000000000007,
+      "identity": 9.432000000000002,
+      "pairwise_ranker": 5.828000000000003,
+      "reshrink_k2700": 9.432000000000002,
+      "reshrink_k90": 8.520000000000003
+    },
+    {
+      "budget": 300000.0,
+      "episode_id": "ep04",
+      "group_blend_0.25": 12.132,
+      "group_blend_0.5": 12.324,
+      "group_blend_0.75": 12.324,
+      "group_mean": 10.055999999999997,
+      "identity": 12.132,
+      "pairwise_ranker": 4.811999999999998,
+      "reshrink_k2700": 12.324,
+      "reshrink_k90": 11.580000000000002
+    },
+    {
+      "budget": 500000.0,
+      "episode_id": "ep04",
+      "group_blend_0.25": 12.132,
+      "group_blend_0.5": 12.324,
+      "group_blend_0.75": 12.324,
+      "group_mean": 8.951999999999998,
+      "identity": 12.132,
+      "pairwise_ranker": 4.811999999999998,
+      "reshrink_k2700": 12.324,
+      "reshrink_k90": 11.580000000000002
+    }
+  ],
+  "policies": [
+    "group_blend_0.25",
+    "group_blend_0.5",
+    "group_blend_0.75",
+    "group_mean",
+    "identity",
+    "pairwise_ranker",
+    "reshrink_k2700",
+    "reshrink_k90"
+  ],
+  "solver_seconds": [
+    {
+      "max_solver_seconds": 0.00874448699983077,
+      "mean_solver_seconds": 0.008295646249962374,
+      "policy": "group_blend_0.25"
+    },
+    {
+      "max_solver_seconds": 0.008789453999952457,
+      "mean_solver_seconds": 0.00844121899996253,
+      "policy": "group_blend_0.5"
+    },
+    {
+      "max_solver_seconds": 0.009167581999918184,
+      "mean_solver_seconds": 0.008570566000003055,
+      "policy": "group_blend_0.75"
+    },
+    {
+      "max_solver_seconds": 0.011371426999858159,
+      "mean_solver_seconds": 0.00881573349994369,
+      "policy": "group_mean"
+    },
+    {
+      "max_solver_seconds": 0.011323864999894795,
+      "mean_solver_seconds": 0.009434130999977697,
+      "policy": "identity"
+    },
+    {
+      "max_solver_seconds": 0.008601923000014722,
+      "mean_solver_seconds": 0.008021474750023572,
+      "policy": "pairwise_ranker"
+    },
+    {
+      "max_solver_seconds": 0.00851966999994147,
+      "mean_solver_seconds": 0.008402371249985663,
+      "policy": "reshrink_k2700"
+    },
+    {
+      "max_solver_seconds": 0.009286810000048717,
+      "mean_solver_seconds": 0.008209929749966705,
+      "policy": "reshrink_k90"
+    }
+  ],
+  "spo_plus_gate": {
+    "min_decisions_per_feature": 3,
+    "min_train_decisions": 10,
+    "n_features": 3,
+    "n_train_decisions": 4,
+    "reasons": [
+      "only 4 training decisions, need at least 10",
+      "only 4 training decisions for 3 features, need at least 9 (3 per feature)"
+    ],
+    "sufficient": false
+  },
+  "summary_by_budget": [
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.884,
+      "mean_regret": 10.782,
+      "mean_solver_seconds": 0.008532058499895356,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.884,
+      "mean_regret": 10.782,
+      "mean_solver_seconds": 0.008059234000029392,
+      "n_episodes": 2,
+      "policy": "group_blend_0.25"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.788,
+      "mean_regret": 10.878,
+      "mean_solver_seconds": 0.008266889999958948,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.788,
+      "mean_regret": 10.878,
+      "mean_solver_seconds": 0.008615547999966111,
+      "n_episodes": 2,
+      "policy": "group_blend_0.5"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.788,
+      "mean_regret": 10.878,
+      "mean_solver_seconds": 0.008893220000004476,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.788,
+      "mean_regret": 10.878,
+      "mean_solver_seconds": 0.008247912000001634,
+      "n_episodes": 2,
+      "policy": "group_blend_0.75"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 20.086000000000006,
+      "mean_regret": 8.579999999999998,
+      "mean_solver_seconds": 0.01068274899989774,
+      "n_episodes": 2,
+      "policy": "group_mean"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 19.93,
+      "mean_regret": 8.736000000000002,
+      "mean_solver_seconds": 0.00694871799998964,
+      "n_episodes": 2,
+      "policy": "group_mean"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.884,
+      "mean_regret": 10.782,
+      "mean_solver_seconds": 0.009347275999971316,
+      "n_episodes": 2,
+      "policy": "identity"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.884,
+      "mean_regret": 10.782,
+      "mean_solver_seconds": 0.009520985999984077,
+      "n_episodes": 2,
+      "policy": "identity"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 23.346000000000004,
+      "mean_regret": 5.32,
+      "mean_solver_seconds": 0.008490250500017282,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 23.346000000000004,
+      "mean_regret": 5.32,
+      "mean_solver_seconds": 0.007552699000029861,
+      "n_episodes": 2,
+      "policy": "pairwise_ranker"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.788,
+      "mean_regret": 10.878,
+      "mean_solver_seconds": 0.00848037549997116,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 17.788,
+      "mean_regret": 10.878,
+      "mean_solver_seconds": 0.008324367000000166,
+      "n_episodes": 2,
+      "policy": "reshrink_k2700"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 18.616,
+      "mean_regret": 10.050000000000002,
+      "mean_solver_seconds": 0.008647045499969863,
+      "n_episodes": 2,
+      "policy": "reshrink_k90"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 28.666000000000004,
+      "mean_realized_value": 18.616,
+      "mean_regret": 10.050000000000002,
+      "mean_solver_seconds": 0.007772813999963546,
+      "n_episodes": 2,
+      "policy": "reshrink_k90"
+    }
+  ],
+  "tradeoff": [
+    {
+      "error_vs_reference": 0.00045345083928774454,
+      "mean_prediction_error": 0.10487309807217263,
+      "mean_realized": 17.884,
+      "mean_regret": 10.782,
+      "policy": "group_blend_0.25",
+      "regret_vs_reference": 0.0,
+      "worse_prediction_better_regret": false
+    },
+    {
+      "error_vs_reference": 0.0018368662853352757,
+      "mean_prediction_error": 0.10625651351822016,
+      "mean_realized": 17.788,
+      "mean_regret": 10.878,
+      "policy": "group_blend_0.5",
+      "regret_vs_reference": 0.09600000000000009,
+      "worse_prediction_better_regret": false
+    },
+    {
+      "error_vs_reference": 0.004150246338142691,
+      "mean_prediction_error": 0.10856989357102757,
+      "mean_realized": 17.788,
+      "mean_regret": 10.878,
+      "policy": "group_blend_0.75",
+      "regret_vs_reference": 0.09600000000000009,
+      "worse_prediction_better_regret": false
+    },
+    {
+      "error_vs_reference": 0.00739359099770992,
+      "mean_prediction_error": 0.1118132382305948,
+      "mean_realized": 20.008000000000003,
+      "mean_regret": 8.658000000000001,
+      "policy": "group_mean",
+      "regret_vs_reference": -2.1239999999999988,
+      "worse_prediction_better_regret": true
+    },
+    {
+      "error_vs_reference": 0.0,
+      "mean_prediction_error": 0.10441964723288488,
+      "mean_realized": 17.884,
+      "mean_regret": 10.782,
+      "policy": "identity",
+      "regret_vs_reference": 0.0,
+      "worse_prediction_better_regret": false
+    },
+    {
+      "error_vs_reference": 0.0,
+      "mean_prediction_error": 0.10441964723288488,
+      "mean_realized": 23.346000000000004,
+      "mean_regret": 5.32,
+      "policy": "pairwise_ranker",
+      "regret_vs_reference": -5.462,
+      "worse_prediction_better_regret": false
+    },
+    {
+      "error_vs_reference": 0.002366283182436757,
+      "mean_prediction_error": 0.10678593041532164,
+      "mean_realized": 17.788,
+      "mean_regret": 10.878,
+      "policy": "reshrink_k2700",
+      "regret_vs_reference": 0.09600000000000009,
+      "worse_prediction_better_regret": false
+    },
+    {
+      "error_vs_reference": 0.017198872959387712,
+      "mean_prediction_error": 0.1216185201922726,
+      "mean_realized": 18.616,
+      "mean_regret": 10.050000000000002,
+      "policy": "reshrink_k90",
+      "regret_vs_reference": -0.7319999999999975,
+      "worse_prediction_better_regret": true
+    }
+  ]
+}
