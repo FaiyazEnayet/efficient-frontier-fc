@@ -1,0 +1,328 @@
+{
+  "budgets": [
+    300000.0,
+    500000.0
+  ],
+  "episodes": [
+    {
+      "budgets": [
+        300000.0,
+        500000.0
+      ],
+      "decision_date": "2015-10-03",
+      "episode_id": "ep01",
+      "eval_match_ids": [
+        4,
+        5
+      ],
+      "horizon_matches": 2,
+      "min_minutes": 180.0,
+      "n_eligible": 40,
+      "quota": {
+        "DEF": 6,
+        "FWD": 4,
+        "GK": 2,
+        "MID": 6
+      },
+      "split": "train",
+      "squad_size": 23,
+      "train_match_ids": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "budgets": [
+        300000.0,
+        500000.0
+      ],
+      "decision_date": "2015-11-21",
+      "episode_id": "ep02",
+      "eval_match_ids": [
+        6,
+        7
+      ],
+      "horizon_matches": 2,
+      "min_minutes": 180.0,
+      "n_eligible": 40,
+      "quota": {
+        "DEF": 6,
+        "FWD": 4,
+        "GK": 2,
+        "MID": 6
+      },
+      "split": "train",
+      "squad_size": 23,
+      "train_match_ids": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "budgets": [
+        300000.0,
+        500000.0
+      ],
+      "decision_date": "2016-01-16",
+      "episode_id": "ep03",
+      "eval_match_ids": [
+        8,
+        9
+      ],
+      "horizon_matches": 2,
+      "min_minutes": 180.0,
+      "n_eligible": 40,
+      "quota": {
+        "DEF": 6,
+        "FWD": 4,
+        "GK": 2,
+        "MID": 6
+      },
+      "split": "test",
+      "squad_size": 23,
+      "train_match_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "budgets": [
+        300000.0,
+        500000.0
+      ],
+      "decision_date": "2016-03-05",
+      "episode_id": "ep04",
+      "eval_match_ids": [
+        10,
+        11
+      ],
+      "horizon_matches": 2,
+      "min_minutes": 180.0,
+      "n_eligible": 40,
+      "quota": {
+        "DEF": 6,
+        "FWD": 4,
+        "GK": 2,
+        "MID": 6
+      },
+      "split": "test",
+      "squad_size": 23,
+      "train_match_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  ],
+  "episodes_digest": "ff450caffa194eb2",
+  "horizon_matches": 2,
+  "identity_test_regret": {
+    "300000.0": 10.782,
+    "500000.0": 10.782
+  },
+  "min_minutes": 180.0,
+  "n_test_episodes": 2,
+  "n_train_episodes": 2,
+  "paired_identity_vs_group_mean": {
+    "budget": null,
+    "ci_high": 2.1051874999999987,
+    "ci_low": -1.2756750000000003,
+    "mean_difference": 0.5634999999999999,
+    "n_boot": 2000,
+    "n_pairs": 8,
+    "policy_a": "identity",
+    "policy_b": "group_mean"
+  },
+  "policies": [
+    "group_mean",
+    "identity"
+  ],
+  "reranker_selection_on_train": {
+    "best": "pairwise_ranker",
+    "budgets": [
+      300000.0,
+      500000.0
+    ],
+    "candidates": {
+      "group_blend_0.25": {
+        "mean_oracle_value": 30.736,
+        "mean_realized_value": 19.084,
+        "mean_regret": 11.652000000000001,
+        "n_rows": 2
+      },
+      "group_blend_0.5": {
+        "mean_oracle_value": 30.736,
+        "mean_realized_value": 15.719999999999999,
+        "mean_regret": 15.016000000000002,
+        "n_rows": 2
+      },
+      "group_blend_0.75": {
+        "mean_oracle_value": 30.736,
+        "mean_realized_value": 15.719999999999999,
+        "mean_regret": 15.016000000000002,
+        "n_rows": 2
+      },
+      "identity": {
+        "mean_oracle_value": 30.736,
+        "mean_realized_value": 19.084,
+        "mean_regret": 11.652000000000001,
+        "n_rows": 2
+      },
+      "pairwise_ranker": {
+        "mean_oracle_value": 30.736,
+        "mean_realized_value": 27.424,
+        "mean_regret": 3.312000000000001,
+        "n_rows": 2
+      },
+      "reshrink_k2700": {
+        "mean_oracle_value": 30.736,
+        "mean_realized_value": 15.719999999999999,
+        "mean_regret": 15.016000000000002,
+        "n_rows": 2
+      },
+      "reshrink_k90": {
+        "mean_oracle_value": 30.736,
+        "mean_realized_value": 17.067999999999998,
+        "mean_regret": 13.668000000000003,
+        "n_rows": 2
+      }
+    },
+    "n_fit_episodes": 1,
+    "n_validation_episodes": 1,
+    "regret_vs_identity": {
+      "group_blend_0.25": {
+        "budget": null,
+        "ci_high": 0.0,
+        "ci_low": 0.0,
+        "mean_difference": 0.0,
+        "n_boot": 2000,
+        "n_pairs": 2,
+        "policy_a": "group_blend_0.25",
+        "policy_b": "identity"
+      },
+      "group_blend_0.5": {
+        "budget": null,
+        "ci_high": 3.3640000000000008,
+        "ci_low": 3.3640000000000008,
+        "mean_difference": 3.3640000000000008,
+        "n_boot": 2000,
+        "n_pairs": 2,
+        "policy_a": "group_blend_0.5",
+        "policy_b": "identity"
+      },
+      "group_blend_0.75": {
+        "budget": null,
+        "ci_high": 3.3640000000000008,
+        "ci_low": 3.3640000000000008,
+        "mean_difference": 3.3640000000000008,
+        "n_boot": 2000,
+        "n_pairs": 2,
+        "policy_a": "group_blend_0.75",
+        "policy_b": "identity"
+      },
+      "pairwise_ranker": {
+        "budget": null,
+        "ci_high": -8.34,
+        "ci_low": -8.34,
+        "mean_difference": -8.34,
+        "n_boot": 2000,
+        "n_pairs": 2,
+        "policy_a": "pairwise_ranker",
+        "policy_b": "identity"
+      },
+      "reshrink_k2700": {
+        "budget": null,
+        "ci_high": 3.3640000000000008,
+        "ci_low": 3.3640000000000008,
+        "mean_difference": 3.3640000000000008,
+        "n_boot": 2000,
+        "n_pairs": 2,
+        "policy_a": "reshrink_k2700",
+        "policy_b": "identity"
+      },
+      "reshrink_k90": {
+        "budget": null,
+        "ci_high": 2.016000000000002,
+        "ci_low": 2.016000000000002,
+        "mean_difference": 2.016000000000002,
+        "n_boot": 2000,
+        "n_pairs": 2,
+        "policy_a": "reshrink_k90",
+        "policy_b": "identity"
+      }
+    }
+  },
+  "summary_by_budget": [
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 29.740000000000002,
+      "mean_realized_value": 18.151,
+      "mean_regret": 11.588999999999999,
+      "mean_solver_seconds": 0.009960720999998784,
+      "n_episodes": 4,
+      "policy": "group_mean"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 29.740000000000002,
+      "mean_realized_value": 19.08,
+      "mean_regret": 10.66,
+      "mean_solver_seconds": 0.005536434499994414,
+      "n_episodes": 4,
+      "policy": "group_mean"
+    },
+    {
+      "budget": 300000.0,
+      "mean_oracle_value": 29.740000000000002,
+      "mean_realized_value": 18.052,
+      "mean_regret": 11.688,
+      "mean_solver_seconds": 0.008016595000000848,
+      "n_episodes": 4,
+      "policy": "identity"
+    },
+    {
+      "budget": 500000.0,
+      "mean_oracle_value": 29.740000000000002,
+      "mean_realized_value": 18.052,
+      "mean_regret": 11.688,
+      "mean_solver_seconds": 0.008668099500006576,
+      "n_episodes": 4,
+      "policy": "identity"
+    }
+  ],
+  "tradeoff": [
+    {
+      "error_vs_reference": 0.012384030671463445,
+      "mean_prediction_error": 0.1365198070141578,
+      "mean_realized": 18.6155,
+      "mean_regret": 11.124500000000001,
+      "policy": "group_mean",
+      "regret_vs_reference": -0.5634999999999994,
+      "worse_prediction_better_regret": true
+    },
+    {
+      "error_vs_reference": 0.0,
+      "mean_prediction_error": 0.12413577634269436,
+      "mean_realized": 18.052,
+      "mean_regret": 11.688,
+      "policy": "identity",
+      "regret_vs_reference": 0.0,
+      "worse_prediction_better_regret": false
+    }
+  ]
+}
