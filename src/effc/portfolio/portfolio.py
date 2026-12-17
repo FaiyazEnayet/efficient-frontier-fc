@@ -24,9 +24,13 @@ objective is mu - gamma * idio_var - kappa * uncertainty.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
+
+from effc.analysis.profiling import stage_timer
 
 SQUAD_SIZE = 23
 POS_QUOTA = {"GK": 2, "DEF": 6, "MID": 6, "FWD": 4}  # minimums; sum = 18 < 23
@@ -112,6 +116,98 @@ def _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var,
         )
 
 
+def _build_milp_problem(
+    mu: np.ndarray,
+    wage: np.ndarray,
+    groups: np.ndarray,
+    n_pick: int,
+    quota: dict[str, int],
+    gamma: float,
+    idio_var: np.ndarray,
+    kappa: float = 0.0,
+    uncertainty: np.ndarray | None = None,
+) -> dict:
+    """Objective and constraint coefficients for squad selection.
+
+    Everything except the wage budget: the first constraint row is
+    the wage row and its upper bound is filled in per solve by
+    ``_solve_milp_problem``. Building once and re-solving across
+    budgets (the efficient frontier sweep) therefore reuses the
+    identical coefficient matrices; only one bound changes. Inputs
+    must already have passed ``_validate_inputs``.
+    """
+    n = len(mu)
+    unc = (
+        np.asarray(uncertainty, dtype=float)
+        if uncertainty is not None
+        else np.zeros(n)
+    )
+    # Lower confidence bound: kappa = 0 subtracts exactly 0, so the
+    # nominal objective (and therefore the nominal squad) is recovered
+    # exactly, not approximately.
+    c = -(mu - gamma * idio_var - kappa * unc)  # minimize negative utility
+    A_rows, lb, ub = [], [], []
+    A_rows.append(wage)
+    lb.append(0.0)
+    ub.append(np.inf)  # wage budget, set per solve
+    ones = np.ones(n)
+    A_rows.append(ones)
+    lb.append(n_pick)
+    ub.append(n_pick)
+    for g, q in quota.items():
+        # Every quota is enforced. Validation guarantees a positive
+        # quota always has candidates; nothing is skipped.
+        row = (groups == g).astype(float)
+        A_rows.append(row)
+        lb.append(q)
+        ub.append(n_pick)
+    return {
+        "c": c,
+        "A": np.vstack(A_rows),
+        "lb": np.array(lb, dtype=float),
+        "ub": np.array(ub, dtype=float),
+        "n": n,
+    }
+
+
+def _solve_milp_problem(problem: dict, budget: float, n_pick: int):
+    """Solve a built problem at one wage budget.
+
+    Returns (selection mask, solver result). The result carries the
+    solver statistics (status, mip gap, node count, dual bound) for
+    callers that profile the sweep.
+    """
+    ub = problem["ub"].copy()
+    ub[0] = budget
+    n = problem["n"]
+    res = milp(
+        problem["c"],
+        constraints=LinearConstraint(problem["A"], problem["lb"], ub),
+        integrality=np.ones(n),
+        bounds=Bounds(np.zeros(n), np.ones(n)),
+    )
+    if not res.success:
+        raise InfeasibleError(
+            InfeasibleError.MILP_INFEASIBLE,
+            f"{res.message} (budget={budget}, squad_size={n_pick})",
+        )
+    return (res.x > 0.5).astype(bool), res
+
+
+def _solver_stats(res) -> dict:
+    return {
+        "status": int(res.status),
+        "mip_gap": None if res.mip_gap is None else float(res.mip_gap),
+        "mip_node_count": (
+            None if res.mip_node_count is None else int(res.mip_node_count)
+        ),
+        "mip_dual_bound": (
+            None if res.mip_dual_bound is None else float(-res.mip_dual_bound)
+        ),
+        "objective": float(-res.fun),
+    }
+
+
 def _milp_select(
     mu: np.ndarray,
     wage: np.ndarray,
@@ -130,44 +226,12 @@ def _milp_select(
         mu, wage, groups, budget, n_pick, quota, idio_var,
         uncertainty=uncertainty,
     )
-    n = len(mu)
-    unc = (
-        np.asarray(uncertainty, dtype=float)
-        if uncertainty is not None
-        else np.zeros(n)
+    problem = _build_milp_problem(
+        mu, wage, groups, n_pick, quota, gamma, idio_var,
+        kappa=kappa, uncertainty=uncertainty,
     )
-    # Lower confidence bound: kappa = 0 subtracts exactly 0, so the
-    # nominal objective (and therefore the nominal squad) is recovered
-    # exactly, not approximately.
-    c = -(mu - gamma * idio_var - kappa * unc)  # minimize negative utility
-    A_rows, lb, ub = [], [], []
-    A_rows.append(wage)
-    lb.append(0.0)
-    ub.append(budget)
-    ones = np.ones(n)
-    A_rows.append(ones)
-    lb.append(n_pick)
-    ub.append(n_pick)
-    for g, q in quota.items():
-        # Every quota is enforced. Validation above guarantees a
-        # positive quota always has candidates; nothing is skipped.
-        row = (groups == g).astype(float)
-        A_rows.append(row)
-        lb.append(q)
-        ub.append(n_pick)
-    A = np.vstack(A_rows)
-    res = milp(
-        c,
-        constraints=LinearConstraint(A, np.array(lb), np.array(ub)),
-        integrality=np.ones(n),
-        bounds=Bounds(np.zeros(n), np.ones(n)),
-    )
-    if not res.success:
-        raise InfeasibleError(
-            InfeasibleError.MILP_INFEASIBLE,
-            f"{res.message} (budget={budget}, squad_size={n_pick})",
-        )
-    return (res.x > 0.5).astype(bool)
+    sel, _res = _solve_milp_problem(problem, budget, n_pick)
+    return sel
 
 
 def select_squad(
@@ -216,6 +280,45 @@ def select_squad(
     return ratings[sel].copy()
 
 
+@contextmanager
+def _budget_stage(profile_records, budget):
+    """Profile one frontier budget only when records were requested.
+
+    With no records list this is a no-op handle, so the default
+    frontier path pays no profiling cost and changes no behavior.
+    """
+    if profile_records is None:
+        class _Noop:
+            def set_solver_stats(self, stats):
+                pass
+
+            def set_metadata(self, **items):
+                pass
+
+        yield _Noop()
+        return
+    with stage_timer("frontier_budget", profile_records) as handle:
+        handle.set_metadata(budget=float(budget))
+        yield handle
+
+
+def _frontier_row(squad, budget, kappa, uncertainty) -> dict:
+    mu = squad["vaep_per90"].to_numpy(dtype=float)
+    unc = (
+        uncertainty.reindex(squad["player_id"]).to_numpy(dtype=float)
+        if uncertainty is not None
+        else np.zeros(len(mu))
+    )
+    return {
+        "budget": budget,
+        "exp_vaep_per90": squad["vaep_per90"].sum(),
+        "wage_bill": squad["wage_eur"].sum(),
+        "n_players": len(squad),
+        "kappa": float(kappa),
+        "lcb_value": float((mu - kappa * unc).sum()),
+    }
+
+
 def efficient_frontier(
     ratings: pd.DataFrame,
     budgets: np.ndarray,
@@ -225,33 +328,74 @@ def efficient_frontier(
     kappa: float = 0.0,
     uncertainty: pd.Series | None = None,
     quota: dict[str, int] | None = None,
+    reuse_coefficients: bool = False,
+    profile_records: list | None = None,
 ) -> pd.DataFrame:
-    """Max expected squad VAEP/90 at each wage budget."""
+    """Max expected squad VAEP/90 at each wage budget.
+
+    Budgets with no feasible squad are skipped. By default each
+    budget goes through ``select_squad``, which validates inputs and
+    rebuilds the MILP coefficients every time. With
+    ``reuse_coefficients=True`` (opt-in, Stage 3 U14) inputs are
+    validated once, the coefficient matrices are built once, and
+    each budget re-solves with only the wage bound changed; the
+    selections and frontier values are identical to the default
+    path. ``profile_records``, when a list is given, collects one
+    stage record per budget attempt (see
+    ``effc.analysis.profiling.stage_timer``); solver statistics are
+    attached on the reuse path, where the solver result is in hand.
+    """
+    budgets = list(budgets)
     rows = []
-    for b in budgets:
-        try:
-            squad = select_squad(
-                ratings, float(b), squad_size, quota, gamma=gamma,
-                idio_var=idio_var, kappa=kappa, uncertainty=uncertainty,
-            )
-        except RuntimeError:
-            continue
-        mu = squad["vaep_per90"].to_numpy(dtype=float)
-        unc = (
-            uncertainty.reindex(squad["player_id"]).to_numpy(dtype=float)
-            if uncertainty is not None
+    if reuse_coefficients and budgets:
+        if kappa < 0:
+            raise ValueError(f"kappa must be nonnegative, got {kappa}")
+        quota = quota or POS_QUOTA
+        mu = ratings["vaep_per90"].to_numpy(dtype=float)
+        wage = ratings["wage_eur"].to_numpy()
+        groups = ratings["pos_group"].to_numpy()
+        iv = (
+            idio_var.reindex(ratings["player_id"]).to_numpy()
+            if idio_var is not None
             else np.zeros(len(mu))
         )
-        rows.append(
-            {
-                "budget": b,
-                "exp_vaep_per90": squad["vaep_per90"].sum(),
-                "wage_bill": squad["wage_eur"].sum(),
-                "n_players": len(squad),
-                "kappa": float(kappa),
-                "lcb_value": float((mu - kappa * unc).sum()),
-            }
+        unc = (
+            uncertainty.reindex(ratings["player_id"]).to_numpy(dtype=float)
+            if uncertainty is not None
+            else None
         )
+        _validate_inputs(
+            mu, wage, groups, float(budgets[0]), squad_size, quota, iv,
+            uncertainty=unc,
+        )
+        problem = _build_milp_problem(
+            mu, wage, groups, squad_size, quota, gamma, iv,
+            kappa=kappa, uncertainty=unc,
+        )
+        for b in budgets:
+            if np.isnan(float(b)):
+                raise ValueError("NaN budget")
+            try:
+                with _budget_stage(profile_records, b) as handle:
+                    sel, res = _solve_milp_problem(
+                        problem, float(b), squad_size
+                    )
+                    handle.set_solver_stats(_solver_stats(res))
+            except RuntimeError:
+                continue
+            squad = ratings[sel].copy()
+            rows.append(_frontier_row(squad, b, kappa, uncertainty))
+        return pd.DataFrame(rows)
+    for b in budgets:
+        try:
+            with _budget_stage(profile_records, b) as handle:
+                squad = select_squad(
+                    ratings, float(b), squad_size, quota, gamma=gamma,
+                    idio_var=idio_var, kappa=kappa, uncertainty=uncertainty,
+                )
+        except RuntimeError:
+            continue
+        rows.append(_frontier_row(squad, b, kappa, uncertainty))
     return pd.DataFrame(rows)
 
 
