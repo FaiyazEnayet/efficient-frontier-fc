@@ -67,36 +67,164 @@ class InfeasibleError(RuntimeError):
         super().__init__(msg)
 
 
+def _count(value, label):
+    """A whole, nonnegative count, mirroring joint_selection._count.
+
+    Integral floats (5.0) are counts; fractional, boolean, NaN and
+    infinite values are not, and never reach the solver as bounds.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{label} must be a whole number, got {value}")
+    try:
+        whole = int(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(
+            f"{label} must be a whole number, got {value}"
+        ) from None
+    if whole != value:
+        raise ValueError(f"{label} must be a whole number, got {value}")
+    if whole < 0:
+        raise ValueError(f"{label} must be nonnegative, got {value}")
+    return whole
+
+
+def _validate_scalar(value, label):
+    """A finite, nonnegative penalty weight (gamma, kappa, ...)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{label} must be finite and nonnegative, got {value}"
+        ) from None
+    if isinstance(value, bool) or not np.isfinite(number):
+        raise ValueError(
+            f"{label} must be finite and nonnegative, got {value}"
+        )
+    if number < 0:
+        raise ValueError(f"{label} must be nonnegative, got {value}")
+    return number
+
+
+def _validate_budget(budget, allow_negative=False):
+    """A finite wage budget; NaN keeps its long-standing message.
+
+    ``allow_negative`` is the frontier sweep, where a finite negative
+    budget is simply a budget no squad fits and is skipped like any
+    other infeasible budget. A NaN or infinite budget is corrupt
+    input and raises everywhere.
+    """
+    try:
+        number = float(budget)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"budget must be finite and nonnegative, got {budget}"
+        ) from None
+    if np.isnan(number):
+        raise ValueError("NaN budget")
+    if isinstance(budget, bool):
+        raise ValueError(
+            f"budget must be finite and nonnegative, got {budget}"
+        )
+    if not np.isfinite(number) or (number < 0 and not allow_negative):
+        raise ValueError(
+            f"budget must be finite and nonnegative, got {budget}"
+        )
+    return number
+
+
+def _validate_array(values, name, nonnegative_detail=None):
+    """Finite values for every player, nonnegative where required.
+
+    NaN keeps the established "NaN in <name>" message. Infinity is
+    rejected the same way: an infinite rating, wage, variance or
+    uncertainty can never describe a real player, and at kappa = 0 an
+    infinite uncertainty would still poison the objective with NaN.
+    Ratings may be negative; wages, variances and standard errors
+    pass ``nonnegative_detail`` and may not.
+    """
+    arr = np.asarray(values, dtype=float)
+    if np.isnan(arr).any():
+        raise ValueError(f"NaN in {name}: cannot optimize on missing values")
+    if not np.isfinite(arr).all():
+        raise ValueError(
+            f"infinite {name}: cannot optimize on missing values"
+        )
+    if nonnegative_detail is not None and (arr < 0).any():
+        raise ValueError(nonnegative_detail)
+    return arr
+
+
+def _validate_player_ids(frame_or_ids):
+    """One row per player, whenever the frame carries player ids.
+
+    Frames without a player_id column keep working (generic pools);
+    with the column present, a missing or duplicate id raises, so
+    one player can never be signed, started or counted twice. A bare
+    id sequence is checked the same way.
+    """
+    if isinstance(frame_or_ids, pd.DataFrame):
+        if "player_id" not in frame_or_ids.columns:
+            return
+        ids = frame_or_ids["player_id"]
+    else:
+        ids = pd.Series(list(frame_or_ids))
+    if ids.isna().any():
+        raise ValueError(
+            "missing player_id values: every player needs an id"
+        )
+    if ids.duplicated().any():
+        raise ValueError(
+            "duplicate player_id values: one player cannot be signed twice"
+        )
+
+
 def _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var,
-                     uncertainty=None):
+                     uncertainty=None, gamma=0.0, kappa=0.0,
+                     player_ids=None, value_name="vaep_per90"):
     """Fail fast on inputs that can never yield a valid squad.
 
     Every requested quota is enforced: a quota on an empty group is an
-    error, never a silently skipped constraint.
+    error, never a silently skipped constraint. Wages, variances and
+    uncertainties are finite and nonnegative, ratings finite (they
+    may be negative), the budget finite and nonnegative, counts
+    whole, and player ids unique when supplied. Returns the
+    normalized (squad size, quota) counts for the solver.
     """
-    n = len(mu)
+    _validate_scalar(gamma, "gamma")
+    _validate_scalar(kappa, "kappa")
+    if player_ids is not None:
+        _validate_player_ids(player_ids)
+    n_pick = _count(n_pick, "squad size")
     if n_pick <= 0:
         raise ValueError(f"squad size must be positive, got {n_pick}")
+    n = len(mu)
     if n_pick > n:
         raise InfeasibleError(
             InfeasibleError.POOL_TOO_SMALL,
             f"need {n_pick} players from a pool of {n}",
         )
-    for name, arr in (("vaep_per90", mu), ("wage_eur", wage), ("idio_var", idio_var)):
-        if np.isnan(np.asarray(arr, dtype=float)).any():
-            raise ValueError(f"NaN in {name}: cannot optimize on missing values")
+    _validate_array(mu, value_name)
+    _validate_array(
+        wage, "wage_eur",
+        nonnegative_detail="negative wage_eur: wages cannot be negative",
+    )
+    _validate_array(
+        idio_var, "idio_var",
+        nonnegative_detail=(
+            "negative idio_var: variances cannot be negative"
+        ),
+    )
     if uncertainty is not None:
-        unc = np.asarray(uncertainty, dtype=float)
-        if np.isnan(unc).any():
-            raise ValueError("NaN in uncertainty: cannot optimize on missing values")
-        if (unc < 0).any():
-            raise ValueError("negative uncertainty: standard errors cannot be negative")
-    if np.isnan(budget):
-        raise ValueError("NaN budget")
+        _validate_array(
+            uncertainty, "uncertainty",
+            nonnegative_detail=(
+                "negative uncertainty: standard errors cannot be negative"
+            ),
+        )
+    _validate_budget(budget)
+    quota = {g: _count(q, f"quota for {g}") for g, q in quota.items()}
     total_min = 0
     for g, q in quota.items():
-        if q < 0:
-            raise ValueError(f"negative quota for {g}: {q}")
         if q > n_pick:
             raise InfeasibleError(
                 InfeasibleError.QUOTA_EXCEEDS_SQUAD,
@@ -114,6 +242,7 @@ def _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var,
             InfeasibleError.QUOTAS_EXCEED_SQUAD,
             f"positional minima sum to {total_min} but squad size is {n_pick}",
         )
+    return n_pick, quota
 
 
 def _build_milp_problem(
@@ -219,12 +348,13 @@ def _milp_select(
     idio_var: np.ndarray,
     kappa: float = 0.0,
     uncertainty: np.ndarray | None = None,
+    player_ids=None,
+    value_name: str = "vaep_per90",
 ) -> np.ndarray:
-    if kappa < 0:
-        raise ValueError(f"kappa must be nonnegative, got {kappa}")
-    _validate_inputs(
+    n_pick, quota = _validate_inputs(
         mu, wage, groups, budget, n_pick, quota, idio_var,
-        uncertainty=uncertainty,
+        uncertainty=uncertainty, gamma=gamma, kappa=kappa,
+        player_ids=player_ids, value_name=value_name,
     )
     problem = _build_milp_problem(
         mu, wage, groups, n_pick, quota, gamma, idio_var,
@@ -258,8 +388,17 @@ def select_squad(
     ``kappa = 0`` recovers the nominal squad exactly. Uncertainty is a
     Series indexed by player_id; players missing from it raise, they
     are never silently treated as certain.
+
+    ``quota=None`` uses the default positional minimums; an explicit
+    empty dict means no minimums at all. Impossible inputs raise
+    before any solve: negative or infinite wages, infinite ratings,
+    variances or uncertainties, a NaN, infinite or negative budget,
+    negative or non-finite gamma/kappa, fractional counts, and
+    missing or duplicate player ids when the frame carries them.
+    Zero wages and negative ratings are real and stay selectable.
     """
-    quota = quota or POS_QUOTA
+    quota = POS_QUOTA if quota is None else quota
+    _validate_player_ids(ratings)
     mu = ratings[value_col].to_numpy(dtype=float)
     wage = ratings["wage_eur"].to_numpy()
     groups = ratings["pos_group"].to_numpy()
@@ -276,6 +415,10 @@ def select_squad(
     sel = _milp_select(
         mu, wage, groups, budget, squad_size, quota, gamma, iv,
         kappa=kappa, uncertainty=unc,
+        player_ids=(
+            ratings["player_id"] if "player_id" in ratings.columns else None
+        ),
+        value_name=value_col,
     )
     return ratings[sel].copy()
 
@@ -333,24 +476,31 @@ def efficient_frontier(
 ) -> pd.DataFrame:
     """Max expected squad VAEP/90 at each wage budget.
 
-    Budgets with no feasible squad are skipped. By default each
-    budget goes through ``select_squad``, which validates inputs and
-    rebuilds the MILP coefficients every time. With
-    ``reuse_coefficients=True`` (opt-in, Stage 3 U14) inputs are
-    validated once, the coefficient matrices are built once, and
-    each budget re-solves with only the wage bound changed; the
-    selections and frontier values are identical to the default
-    path. ``profile_records``, when a list is given, collects one
-    stage record per budget attempt (see
+    Finite budgets with no feasible squad are skipped, negative
+    budgets included; a NaN or infinite budget is corrupt input and
+    raises before any solve, on both paths. ``quota=None`` uses the
+    default positional minimums and an explicit empty dict means no
+    minimums. By default each budget goes through ``select_squad``,
+    which validates inputs and rebuilds the MILP coefficients every
+    time. With ``reuse_coefficients=True`` (opt-in, Stage 3 U14)
+    inputs are validated once, the coefficient matrices are built
+    once, and each budget re-solves with only the wage bound
+    changed; the selections and frontier values are identical to
+    the default path. ``profile_records``, when a list is given,
+    collects one stage record per budget attempt (see
     ``effc.analysis.profiling.stage_timer``); solver statistics are
     attached on the reuse path, where the solver result is in hand.
     """
     budgets = list(budgets)
+    for b in budgets:
+        _validate_budget(b, allow_negative=True)
+    if budgets:
+        _validate_scalar(gamma, "gamma")
+        _validate_scalar(kappa, "kappa")
     rows = []
     if reuse_coefficients and budgets:
-        if kappa < 0:
-            raise ValueError(f"kappa must be nonnegative, got {kappa}")
-        quota = quota or POS_QUOTA
+        quota = POS_QUOTA if quota is None else quota
+        _validate_player_ids(ratings)
         mu = ratings["vaep_per90"].to_numpy(dtype=float)
         wage = ratings["wage_eur"].to_numpy()
         groups = ratings["pos_group"].to_numpy()
@@ -364,19 +514,23 @@ def efficient_frontier(
             if uncertainty is not None
             else None
         )
-        _validate_inputs(
-            mu, wage, groups, float(budgets[0]), squad_size, quota, iv,
-            uncertainty=unc,
+        squad_size, quota = _validate_inputs(
+            mu, wage, groups, max(float(budgets[0]), 0.0), squad_size,
+            quota, iv, uncertainty=unc, gamma=gamma, kappa=kappa,
+            player_ids=(
+                ratings["player_id"]
+                if "player_id" in ratings.columns else None
+            ),
         )
         problem = _build_milp_problem(
             mu, wage, groups, squad_size, quota, gamma, iv,
             kappa=kappa, uncertainty=unc,
         )
         for b in budgets:
-            if np.isnan(float(b)):
-                raise ValueError("NaN budget")
             try:
                 with _budget_stage(profile_records, b) as handle:
+                    if float(b) < 0:
+                        continue
                     sel, res = _solve_milp_problem(
                         problem, float(b), squad_size
                     )
@@ -389,10 +543,16 @@ def efficient_frontier(
     for b in budgets:
         try:
             with _budget_stage(profile_records, b) as handle:
+                # A negative budget fits no squad and is skipped, but
+                # the inputs still validate exactly as on the reuse
+                # path: solve at zero and discard the result.
                 squad = select_squad(
-                    ratings, float(b), squad_size, quota, gamma=gamma,
-                    idio_var=idio_var, kappa=kappa, uncertainty=uncertainty,
+                    ratings, max(float(b), 0.0), squad_size, quota,
+                    gamma=gamma, idio_var=idio_var, kappa=kappa,
+                    uncertainty=uncertainty,
                 )
+                if float(b) < 0:
+                    continue
         except RuntimeError:
             continue
         rows.append(_frontier_row(squad, b, kappa, uncertainty))
@@ -405,12 +565,23 @@ def select_xi(
     kappa: float = 0.0,
     uncertainty: pd.Series | None = None,
 ) -> pd.DataFrame:
-    """Best XI for a formation: exact position counts, max expected VAEP."""
+    """Best XI for a formation: exact position counts, max expected VAEP.
+
+    An unknown formation raises a clear ValueError, and impossible
+    inputs fail closed exactly as in select_squad: finite ratings,
+    finite nonnegative variances and uncertainties, finite
+    nonnegative gamma/kappa, and unique player ids when present.
+    """
+    if formation not in FORMATIONS:
+        raise ValueError(f"unknown formation: {formation}")
     quota = FORMATIONS[formation]
-    mu = ratings["vaep_per90"].to_numpy()
+    _validate_scalar(gamma, "gamma")
+    _validate_scalar(kappa, "kappa")
+    _validate_player_ids(ratings)
+    mu = ratings["vaep_per90"].to_numpy(dtype=float)
     groups = ratings["pos_group"].to_numpy()
     iv = (
-        idio_var.reindex(ratings["player_id"]).to_numpy()
+        idio_var.reindex(ratings["player_id"]).to_numpy(dtype=float)
         if idio_var is not None
         else np.zeros(len(mu))
     )
@@ -420,15 +591,20 @@ def select_xi(
         else np.zeros(len(mu))
     )
     n = len(mu)
-    for name, arr in (("vaep_per90", mu), ("idio_var", iv)):
-        if np.isnan(np.asarray(arr, dtype=float)).any():
-            raise ValueError(f"NaN in {name}: cannot optimize on missing values")
-    if np.isnan(unc).any():
-        raise ValueError("NaN in uncertainty: cannot optimize on missing values")
-    if (unc < 0).any():
-        raise ValueError("negative uncertainty: standard errors cannot be negative")
-    if kappa < 0:
-        raise ValueError(f"kappa must be nonnegative, got {kappa}")
+    _validate_array(mu, "vaep_per90")
+    _validate_array(
+        iv, "idio_var",
+        nonnegative_detail=(
+            "negative idio_var: variances cannot be negative"
+        ),
+    )
+    if uncertainty is not None:
+        _validate_array(
+            unc, "uncertainty",
+            nonnegative_detail=(
+                "negative uncertainty: standard errors cannot be negative"
+            ),
+        )
     for g, q in quota.items():
         if q > 0 and int((groups == g).sum()) == 0:
             raise InfeasibleError(
@@ -470,8 +646,7 @@ def _rotation_roles(formation):
         counts = dict(formation)
     roles = []
     for group, count in counts.items():
-        if count < 0:
-            raise ValueError(f"negative role count for {group}: {count}")
+        count = _count(count, f"role count for {group}")
         roles.extend((f"{group}{k + 1}", group) for k in range(count))
     if not roles:
         raise ValueError("formation has no roles")
@@ -516,13 +691,17 @@ def plan_rotation(
     solver's mip gap and dual bound (the dual bound restated on the
     maximization scale, so it bounds the objective from above).
     """
-    if int(n_scenarios) < 1:
+    n_scenarios = _count(n_scenarios, "n_scenarios")
+    if n_scenarios < 1:
         raise ValueError(f"n_scenarios must be positive, got {n_scenarios}")
-    n_scenarios = int(n_scenarios)
-    if reserve_weight < 0:
-        raise ValueError(f"reserve_weight must be nonnegative, got {reserve_weight}")
+    reserve_weight = _validate_scalar(reserve_weight, "reserve_weight")
+    _validate_scalar(gamma, "gamma")
+    minutes_per_match = _count(minutes_per_match, "minutes_per_match")
     if minutes_per_match <= 0:
         raise ValueError(f"minutes_per_match must be positive, got {minutes_per_match}")
+    if "player_id" not in ratings.columns:
+        raise ValueError("plan_rotation needs a player_id column")
+    _validate_player_ids(ratings)
     roles = _rotation_roles(formation)
     n_roles = len(roles)
     role_groups = [g for _, g in roles]
@@ -531,8 +710,7 @@ def plan_rotation(
     n_groups = len(groups)
 
     mu = ratings[value_col].to_numpy(dtype=float)
-    if np.isnan(mu).any():
-        raise ValueError(f"NaN in {value_col}: cannot optimize on missing values")
+    _validate_array(mu, value_col)
     player_groups = ratings["pos_group"].to_numpy()
     player_ids = ratings["player_id"].to_numpy()
     n = len(mu)
@@ -541,16 +719,31 @@ def plan_rotation(
         if idio_var is not None
         else np.zeros(n)
     )
-    if np.isnan(iv).any():
-        raise ValueError("NaN in idio_var: cannot optimize on missing values")
+    _validate_array(
+        iv, "idio_var",
+        nonnegative_detail=(
+            "negative idio_var: variances cannot be negative"
+        ),
+    )
     u = mu - gamma * iv
 
     avail = {}
     if availability is not None:
+        if isinstance(availability, pd.Series) and (
+            availability.index.duplicated().any()
+        ):
+            raise ValueError(
+                "duplicate player_id values in availability"
+            )
         items = availability.items() if hasattr(availability, "items") else availability
         for pid, minutes in dict(items).items():
             if pid not in set(player_ids.tolist()):
                 raise ValueError(f"availability names unknown player_id {pid}")
+            if not np.isfinite(float(minutes)):
+                raise ValueError(
+                    f"availability for player {pid} must be finite, "
+                    f"got {minutes}"
+                )
             if minutes < 0:
                 raise ValueError(f"negative availability for player {pid}: {minutes}")
             avail[pid] = float(minutes)
@@ -813,8 +1006,7 @@ def describe_lcb_objective(kappa: float) -> dict:
     alongside results so a reader never mistakes the LCB penalty for
     a covariance objective or for the gamma variance penalty.
     """
-    if kappa < 0:
-        raise ValueError(f"kappa must be nonnegative, got {kappa}")
+    _validate_scalar(kappa, "kappa")
     return {
         "objective": (
             "maximize summed lower confidence bound (value minus "
@@ -836,6 +1028,7 @@ def describe_risk_objective(gamma: float) -> dict:
     ex post by squad_risk. Callers record this dict alongside results
     so a reader never mistakes the penalty for a covariance objective.
     """
+    _validate_scalar(gamma, "gamma")
     return {
         "objective": (
             "maximize summed value minus gamma times summed "
@@ -860,6 +1053,9 @@ def build_wage_scenarios(ratings: pd.DataFrame) -> dict[str, pd.Series]:
     for col in ("wage_eur", "wage_low", "wage_high", "match_type"):
         if col not in ratings.columns:
             raise ValueError(f"build_wage_scenarios needs a {col} column")
+    if "player_id" not in ratings.columns:
+        raise ValueError("build_wage_scenarios needs a player_id column")
+    _validate_player_ids(ratings)
     by_id = ratings.set_index("player_id")
     base = by_id["wage_eur"]
     high = by_id["wage_high"]
@@ -885,14 +1081,41 @@ def check_roster_feasibility(
     whether every positional minimum is met, and whether the roster is
     feasible overall (both conditions). Selection rows need player_id
     and pos_group; scenario series are indexed by player_id.
+
+    ``quota=None`` uses the default positional minimums and an
+    explicit empty dict means no minimums. A selected player with
+    no wage in a scenario raises: a missing wage is unknown, never
+    a free signing that makes a roster look feasible under stress.
+    Duplicate selection ids and negative, NaN or infinite scenario
+    wages or budgets raise the same way.
     """
-    quota = quota or POS_QUOTA
+    quota = POS_QUOTA if quota is None else quota
+    quota = {g: _count(q, f"quota for {g}") for g, q in quota.items()}
+    _validate_budget(budget)
+    _validate_player_ids(selection)
     ids = selection["player_id"].to_numpy()
     counts = selection["pos_group"].value_counts().to_dict()
     meets_quotas = all(counts.get(g, 0) >= q for g, q in quota.items())
     report = {}
     for name, wages in scenarios.items():
-        bill = float(wages.reindex(ids).sum())
+        if wages.index.duplicated().any():
+            raise ValueError(
+                f"scenario {name} has duplicate player_id values"
+            )
+        scenario_wages = wages.reindex(ids)
+        if scenario_wages.isna().any():
+            missing = ids[int(np.argmax(scenario_wages.isna().to_numpy()))]
+            raise ValueError(
+                f"scenario {name} is missing a wage for player_id "
+                f"{missing}: a missing wage cannot count as zero"
+            )
+        _validate_array(
+            scenario_wages.to_numpy(dtype=float), "wage_eur",
+            nonnegative_detail=(
+                "negative wage_eur: wages cannot be negative"
+            ),
+        )
+        bill = float(scenario_wages.sum())
         within = bill <= budget + 1e-6
         report[name] = {
             "wage_bill": bill,
