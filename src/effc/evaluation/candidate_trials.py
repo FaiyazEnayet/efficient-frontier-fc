@@ -49,7 +49,7 @@ from effc.models import candidate_features as cand_feat
 from effc.models import feature_catalog as catalog
 from effc.vaep.features import design_matrix
 from effc.vaep.improved import CONFIGS
-from effc.vaep.models import LABELS
+from effc.vaep.models import LABELS, positive_class_proba
 
 # A challenger must beat the baseline by at least this much mean
 # headline Brier (development split for selection, frozen benchmark
@@ -194,7 +194,7 @@ def _predict_bundle(bundle, frame, events):
         columns=bundle["columns"], fill_value=0.0
     ).to_numpy(dtype=np.float32)
     return {
-        label: bundle[label].predict_proba(X)[:, 1] for label in LABELS
+        label: positive_class_proba(bundle[label], X) for label in LABELS
     }
 
 

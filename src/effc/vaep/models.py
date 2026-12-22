@@ -14,6 +14,25 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 LABELS = ["scores_incl", "scores_excl", "concedes_incl", "concedes_excl"]
 
 
+def positive_class_proba(clf, X) -> np.ndarray:
+    """P(y = 1) from a fitted classifier, single-class safe.
+
+    A classifier trained on one class may still return two
+    probability columns with the sole class first, so column 1 is
+    not always P(y = 1). Locate the positive class in ``classes_``
+    instead; wrappers without ``classes_`` return
+    [P(y = 0), P(y = 1)] by construction.
+    """
+    proba = np.asarray(clf.predict_proba(X), dtype=float)
+    classes = getattr(clf, "classes_", None)
+    if classes is None:
+        return proba[:, 1]
+    classes = list(classes)
+    if 1 not in classes:
+        return np.zeros(proba.shape[0], dtype=float)
+    return proba[:, classes.index(1)]
+
+
 def train_goal_models(
     frames: list[pd.DataFrame], seed: int = 0
 ) -> dict:
@@ -53,7 +72,7 @@ def predict_proba(models: dict, df: pd.DataFrame) -> dict[str, np.ndarray]:
         )
         df = attach_strength_features(df, models["strengths"], home)
     X = design_matrix(df).reindex(columns=models["columns"], fill_value=0.0)
-    return {label: models[label].predict_proba(X)[:, 1] for label in LABELS}
+    return {label: positive_class_proba(models[label], X) for label in LABELS}
 
 
 def brier_score(y: np.ndarray, p: np.ndarray) -> float:

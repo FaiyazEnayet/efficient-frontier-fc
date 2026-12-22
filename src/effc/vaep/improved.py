@@ -28,7 +28,7 @@ from scipy.optimize import minimize
 from sklearn.ensemble import HistGradientBoostingClassifier
 
 from effc.vaep.features import design_matrix
-from effc.vaep.models import LABELS, brier_score
+from effc.vaep.models import LABELS, brier_score, positive_class_proba
 from effc.vaep.team_strength import (
     attach_to_frames,
     fit_dixon_coles,
@@ -145,7 +145,7 @@ class CalibratedGoalModel:
         self.base_rate = float(base_rate)
 
     def predict_proba(self, X):
-        p = self.clf.predict_proba(X)[:, 1]
+        p = positive_class_proba(self.clf, X)
         p = np.clip(p, 1e-7, 1 - 1e-7)
         logit = np.log(p / (1 - p))
         p = 1.0 / (1.0 + np.exp(-(self.platt_a * logit + self.platt_b)))
@@ -242,7 +242,7 @@ def raw_predict(models: dict, frame: pd.DataFrame) -> dict:
         df = attach_strength_features(df, models["strengths"], home)
     X = design_matrix(df).reindex(columns=models["columns"], fill_value=0.0)
     return {
-        label: models[label].predict_proba(X)[:, 1]
+        label: positive_class_proba(models[label], X)
         for label in LABELS
         if label in models
     }
