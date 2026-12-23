@@ -32,12 +32,22 @@ def match_vaep_panel(
 
 
 def team_factor(panel: pd.DataFrame, player_team: pd.Series) -> pd.DataFrame:
-    """Per-match team VAEP/90 factor (sum over that team's players)."""
+    """Per-match team VAEP/90 factor (sum over that team's players).
+
+    A match where no player from the team is observed is missing
+    (NaN), never zero: in a league-wide panel a team is absent from
+    most rows, and summing an all-NaN row to 0.0 would fabricate a
+    played match with no production. Those fabricated zeros dragged
+    the factor variance toward zero in proportion to the share of
+    matches not played, understating systematic variance and ex-post
+    squad risk by roughly that share, while betas (estimated only on
+    matches a player played) stayed on the correct scale.
+    """
     factors = {}
     for team, ids in player_team.groupby(player_team).groups.items():
         cols = [c for c in ids if c in panel.columns]
-        factors[team] = panel[cols].sum(axis=1, skipna=True)
-    return pd.DataFrame(factors)
+        factors[team] = panel[cols].sum(axis=1, skipna=True, min_count=1)
+    return pd.DataFrame(factors, index=panel.index)
 
 
 def fit_factor_model(
