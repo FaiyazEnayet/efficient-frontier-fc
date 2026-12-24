@@ -124,3 +124,50 @@ def test_single_match_attachment_unchanged():
     lam = direct["st_lam_for"].to_numpy(dtype=float)
     want = 1.0 / (1.0 + np.exp(-(lam - 1.0)))
     np.testing.assert_allclose(got["scores_incl"], want, atol=1e-12)
+
+
+def test_nan_match_id_rows_preserved_with_neutral_strengths():
+    # Rows whose match_id is NaN must not be silently dropped by the
+    # groupby, and a pre-existing _row_pos column must survive.
+    from effc.vaep.team_strength import (
+        STRENGTH_COLS,
+        attach_strength_features_batch,
+    )
+
+    models = _bundle()
+    known = pd.concat(
+        [_frame(1, "Strong", "Weak"), _frame(2, "Mid2", "Mid1")],
+        ignore_index=True,
+    )
+    unknown = _frame(np.nan, "Strong", "Weak", n=4)
+    batch = pd.concat([known, unknown], ignore_index=True)
+    batch.index = [10, 10, 20, 20, 30, 30, 40, 40, 50, 50, 60, 60, 70, 70, 80, 80]
+    batch["_row_pos"] = np.arange(len(batch)) * 100 + 7
+    shuffled = batch.sample(frac=1.0, random_state=11)
+
+    out = attach_strength_features_batch(
+        shuffled, models["strengths"], models["home_team_by_match"]
+    )
+    assert len(out) == len(shuffled)
+    assert list(out.index) == list(shuffled.index)
+    assert (out["_row_pos"].to_numpy() == shuffled["_row_pos"].to_numpy()).all()
+    nan_rows = out[out["match_id"].isna()]
+    assert len(nan_rows) == 4
+    assert (nan_rows[STRENGTH_COLS].to_numpy() == 0.0).all()
+    # Known matches still get their own strengths, row for row.
+    want = attach_strength_features_batch(
+        known, models["strengths"], models["home_team_by_match"]
+    )
+    got_known = out[out["match_id"].notna()].sort_values("_row_pos")
+    np.testing.assert_allclose(
+        got_known[STRENGTH_COLS].to_numpy(),
+        want[STRENGTH_COLS].to_numpy(),
+        atol=1e-12,
+    )
+    # Scoring keeps every row too: NaN-id rows score at neutral
+    # strength (st_lam_for 0), known rows match per-match scoring.
+    probs = predict_proba(models, shuffled)["scores_incl"]
+    assert len(probs) == len(shuffled)
+    neutral = 1.0 / (1.0 + np.exp(1.0))
+    is_nan = shuffled["match_id"].isna().to_numpy()
+    np.testing.assert_allclose(probs[is_nan], neutral, atol=1e-12)

@@ -72,3 +72,26 @@ def test_single_player_team_has_no_systematic_risk():
     Sigma, info = _fit(panel, teams)
     assert info["beta"][11] == 0.0
     assert abs(Sigma.loc[11, 11] - panel[11].var(ddof=1)) < 0.05
+
+
+def test_sparse_players_do_not_poison_sigma_with_nan():
+    # A player seen once (variance undefined) or never must not turn
+    # the whole covariance NaN through the loading cap: sparse
+    # players get loading zero and Sigma stays finite and PSD.
+    rng = np.random.default_rng(4)
+    panel = pd.DataFrame(rng.normal(size=(200, 5)), columns=range(5))
+    panel[5] = np.nan
+    panel.loc[0, 5] = 1.5  # one observation: var is NaN
+    panel[6] = np.nan  # never observed
+    teams = pd.Series({i: "A" for i in range(7)})
+    Sigma, info = _fit(panel, teams)
+    assert np.isfinite(Sigma.to_numpy()).all()
+    assert np.isfinite(info["beta"].to_numpy()).all()
+    assert np.isfinite(info["idio_var"].to_numpy()).all()
+    assert info["beta"][5] == 0.0
+    assert info["beta"][6] == 0.0
+    # Sparse players carry no systematic covariance with teammates.
+    assert (Sigma.loc[5, :4] == 0.0).all()
+    assert (Sigma.loc[6, :4] == 0.0).all()
+    eig = np.linalg.eigvalsh(Sigma.to_numpy())
+    assert eig.min() >= -1e-10
