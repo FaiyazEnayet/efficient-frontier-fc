@@ -57,28 +57,35 @@ def test_factor_variance_uses_played_matches_only():
     panel, player_team, factor_a, factor_b = _league_panel()
     factors = team_factor(panel, player_team)
     Sigma, info = fit_factor_model(panel, factors, player_team)
-    assert info["factor_var"]["A"] == pytest.approx(
+    # The latent factor has unit variance and the loadings carry
+    # the scale; the observed team-total variance is reported
+    # alongside and uses played matches only, not the roughly
+    # tenfold smaller zero-filled variance.
+    assert info["factor_var"]["A"] == 1.0
+    assert info["team_total_var"]["A"] == pytest.approx(
         np.var(factor_a, ddof=1), rel=1e-9
     )
-    assert info["factor_var"]["B"] == pytest.approx(
+    assert info["team_total_var"]["B"] == pytest.approx(
         np.var(factor_b, ddof=1), rel=1e-9
-    )
-    # Beta is the shrunk slope on played matches: 0.8 * 10 / (10 + 5).
-    assert info["beta"][11] == pytest.approx(0.8 * 10 / 15, rel=1e-9)
-    # Systematic variance is beta^2 times the played-match factor
-    # variance, not the roughly tenfold smaller zero-filled variance.
-    systematic = Sigma.loc[11, 11] - info["idio_var"][11]
-    assert systematic == pytest.approx(
-        info["beta"][11] ** 2 * np.var(factor_a, ddof=1), rel=1e-9
     )
     zero_filled_var = np.var(
         np.concatenate([factor_a, np.zeros(90)]), ddof=1
     )
-    assert systematic > 5 * info["beta"][11] ** 2 * zero_filled_var
-    # The covariance stays PSD and the noiseless players keep near-zero
-    # idiosyncratic variance, so the MILP risk penalty is untouched.
+    assert info["team_total_var"]["A"] > 5 * zero_filled_var
+    # Loadings recover the 0.8 / 0.2 split on the latent scale, so
+    # systematic covariance is 0.16 times the played-match factor
+    # variance, shrunk toward zero on only 10 played matches.
+    assert info["beta"][11] / info["beta"][12] == pytest.approx(4.0, rel=0.1)
+    systematic = Sigma.loc[11, 11] - info["idio_var"][11]
+    assert systematic == pytest.approx(info["beta"][11] ** 2, rel=1e-9)
+    assert Sigma.loc[11, 12] == pytest.approx(
+        0.16 * np.var(factor_a, ddof=1), rel=0.4
+    )
+    # The covariance stays PSD. The noiseless player's idiosyncratic
+    # variance is the shrinkage remainder on 10 matches, well under
+    # his total variance, not the whole of it.
     assert np.linalg.eigvalsh(Sigma.to_numpy()).min() >= -1e-10
-    assert info["idio_var"][11] == pytest.approx(0.0, abs=1e-12)
+    assert info["idio_var"][11] < 0.5 * np.var(0.8 * factor_a, ddof=1)
 
 
 def test_team_with_no_observed_players_is_all_missing():

@@ -2,9 +2,11 @@
 
 r_i = mu_i + beta_i * F_{team(i)} + eps_i
 
-The factor is the team's total VAEP/90 in a match. Players on the same
-team co-move through it; everything else is idiosyncratic. PSD by
-construction: Sigma = B Var(F) B' + diag(var_eps).
+F is a latent team factor with unit variance; the observed team total
+VAEP/90 in a match is its noisy proxy. Players on the same team
+co-move through it; everything else is idiosyncratic. PSD by
+construction: Sigma = B B' + diag(var_eps), with one loading column
+per team in B.
 """
 
 from __future__ import annotations
@@ -57,42 +59,102 @@ def fit_factor_model(
     beta_shrink: float = 5.0,
     var_shrink: float = 5.0,
 ) -> tuple[pd.DataFrame, dict]:
-    """Returns (Sigma, info). Betas and idiosyncratic variances are shrunk
-    toward cross-sectional means; teams with few matches shrink hardest."""
+    """Returns (Sigma, info) for the one-factor-per-team model.
+
+    Loadings are estimated against the leave-one-out teammate total,
+    never against a team total that includes the player himself:
+    cov(y_i, F_team) contains var(y_i), so regressing on the full
+    total gives every player a positive loading even when teammates
+    are mutually independent (mean pairwise covariance about 1/11 of
+    the variance for 11 independent teammates, overstating the
+    variance of their sum by about 90%), and the fabricated loading
+    grows with the player's own variance.
+
+    The factor is latent with unit variance. For player i the
+    leave-one-out total L_i = sum of observed teammates' VAEP/90
+    satisfies cov(y_i, L_i) = beta_i * (sum of observed teammates'
+    loadings), so loadings are solved jointly per team by damped
+    iteration of that identity, with a ridge prior toward zero whose
+    strength is the sampling variance of the covariance estimate:
+    players with few matches, or teammates whose loadings sum near
+    zero, shrink hardest. `beta_shrink` scales the prior (larger
+    shrinks more; the default 5.0 puts the prior variance of a
+    loading at a tenth of the player's own variance for an
+    11-player team, scaled down as the team grows so the prior on
+    the summed loadings stays fixed). Idiosyncratic variance is
+    var(y_i) - beta_i^2, floored at zero and shrunk toward the
+    cross-sectional mean as before. Sigma = B B' + diag(idio) is PSD
+    by construction, and a one-player team gets loading zero: with
+    no teammates there is no systematic co-movement to estimate.
+    """
     players = [c for c in panel.columns if c in player_team.index]
     panel = panel[players]
-    betas, idio = {}, {}
-    for pid in players:
-        team = player_team[pid]
-        f = factors[team]
-        y = panel[pid]
-        mask = y.notna() & f.notna()
-        n = int(mask.sum())
-        if n >= 4:
-            fv = f[mask].to_numpy()
-            yv = y[mask].to_numpy()
-            b = np.cov(yv, fv, ddof=1)[0, 1] / (np.var(fv, ddof=1) + 1e-12)
-            resid_var = np.var(yv - b * fv, ddof=1)
-        else:
-            b, resid_var, n = 0.0, np.nan, n
-        w = n / (n + beta_shrink)
-        betas[pid] = w * b
-        idio[pid] = resid_var
-    beta_s = pd.Series(betas)
-    idio_s = pd.Series(idio)
+    beta_s = pd.Series(0.0, index=players, dtype=float)
+    idio_s = pd.Series(np.nan, index=players, dtype=float)
+    for team, ids in player_team.groupby(player_team).groups.items():
+        cols = [c for c in ids if c in panel.columns]
+        if not cols:
+            continue
+        Y = panel[cols].to_numpy(dtype=float)
+        obs = (~np.isnan(Y)).astype(float)
+        n = obs.sum(axis=0)
+        with np.errstate(invalid="ignore"):
+            var = np.nanvar(Y, axis=0, ddof=1)
+        var = np.where(np.isfinite(var), var, np.nan)
+        total = np.nansum(np.where(np.isnan(Y), 0.0, Y), axis=1)
+        loo_cov = np.zeros(len(cols))
+        loo_var = np.zeros(len(cols))
+        for j in range(len(cols)):
+            mask = obs[:, j] > 0
+            if n[j] >= 4:
+                loo = total[mask] - Y[mask, j]
+                loo_cov[j] = np.cov(Y[mask, j], loo, ddof=1)[0, 1]
+                loo_var[j] = np.var(loo, ddof=1)
+        # Start from the leave-one-out residual split of each
+        # player's variance; iterate the loading identity from there.
+        slope = np.where(loo_var > 0, loo_cov / np.maximum(loo_var, 1e-12), 0.0)
+        resid = np.maximum(var - slope * loo_cov, 0.0)
+        load = np.sqrt(np.maximum(var - resid, 0.0)) * np.sign(loo_cov)
+        load = np.where(n >= 4, load, 0.0)
+        # Prior loading variance is a tenth of own variance for an
+        # 11-player team at the default shrink, scaled down as the
+        # team grows so the prior on the summed loadings is fixed.
+        prior_scale = (
+            (0.5 / beta_shrink) * (11.0 / len(cols))
+            if beta_shrink > 0 else np.inf
+        )
+        for _ in range(200):
+            # Mean observed-teammate loading sum over each player's
+            # own matches: (obs' (obs load))_i / n_i - load_i.
+            match_load = obs @ load
+            teammate = np.where(
+                n > 0, (obs.T @ match_load) / np.maximum(n, 1) - load, 0.0
+            )
+            cov_var = (var * loo_var + loo_cov**2) / np.maximum(n, 1)
+            ridge = cov_var / np.maximum(var * prior_scale, 1e-12)
+            denom = teammate**2 + ridge
+            new = np.where(denom > 0, loo_cov * teammate / np.maximum(denom, 1e-12), 0.0)
+            cap = np.sqrt(np.maximum(var, 0.0))
+            new = np.clip(np.where(n >= 4, new, 0.0), -cap, cap)
+            if np.max(np.abs(new - load)) < 1e-10:
+                load = new
+                break
+            load = 0.5 * load + 0.5 * new
+        beta_s.loc[cols] = load
+        idio_s.loc[cols] = np.where(
+            n >= 4, np.maximum(var - load**2, 0.0), np.nan
+        )
     # shrink idiosyncratic variances toward the cross-sectional mean
-    mean_var = float(np.nanmean(idio_s))
+    mean_var = float(np.nanmean(idio_s)) if idio_s.notna().any() else 0.0
     wv = panel.notna().sum() / (panel.notna().sum() + var_shrink)
     idio_s = idio_s.fillna(mean_var)
     idio_s = wv * idio_s + (1 - wv) * mean_var
 
-    B = np.zeros((len(players), factors.shape[1]))
     teams = list(factors.columns)
+    B = np.zeros((len(players), len(teams)))
     for j, pid in enumerate(players):
         B[j, teams.index(player_team[pid])] = beta_s[pid]
-    factor_var = factors.var(ddof=1).fillna(0) + 1e-12
-    var_f = np.diag(factor_var.to_numpy())
-    sigma = B @ var_f @ B.T + np.diag(idio_s.to_numpy())
+    sigma = B @ B.T + np.diag(idio_s.to_numpy())
     Sigma = pd.DataFrame(sigma, index=players, columns=players)
     info = {
         "mean_abs_beta": float(beta_s.abs().mean()),
@@ -105,10 +167,13 @@ def fit_factor_model(
         # the factor loading is nonzero.
         "idio_var": idio_s,
         "beta": beta_s,
-        "factor_var": factor_var,
+        # Latent factor variance is normalized to one per team; the
+        # loadings carry the scale. The observed team-total variance
+        # is reported alongside for scale checks.
+        "factor_var": pd.Series(1.0, index=teams),
+        "team_total_var": factors.var(ddof=1).fillna(0),
     }
     return Sigma, info
-
 
 def estimate_player_uncertainty(
     panel: pd.DataFrame,
