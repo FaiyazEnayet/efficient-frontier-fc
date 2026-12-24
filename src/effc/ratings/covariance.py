@@ -86,6 +86,19 @@ def fit_factor_model(
     cross-sectional mean as before. Sigma = B B' + diag(idio) is PSD
     by construction, and a one-player team gets loading zero: with
     no teammates there is no systematic co-movement to estimate.
+    Players with fewer than four observations likewise get loading
+    zero, and Sigma stays finite: a player seen once has undefined
+    variance, and letting that NaN reach the loading cap would
+    poison the whole matrix.
+
+    Identification limit: loadings are pinned only up to a sign flip
+    of the whole team column (Sigma is unchanged), and when
+    positive and negative loadings on a team nearly cancel in the
+    teammate sum, the leave-one-out moments carry little information
+    about the individual magnitudes. The ridge then resolves the
+    split toward zero rather than recovering it, so mixed-sign
+    teams can understate systematic covariance while Sigma remains
+    PSD.
     """
     players = [c for c in panel.columns if c in player_team.index]
     panel = panel[players]
@@ -100,7 +113,13 @@ def fit_factor_model(
         n = obs.sum(axis=0)
         with np.errstate(invalid="ignore"):
             var = np.nanvar(Y, axis=0, ddof=1)
-        var = np.where(np.isfinite(var), var, np.nan)
+        # A player with fewer than two observations has undefined
+        # variance (NaN). Sanitize to zero so the NaN cannot reach
+        # the loading cap below and poison Sigma; such players are
+        # forced to loading zero by the n >= 4 gate regardless, and
+        # their idiosyncratic variance is filled from the
+        # cross-sectional mean after the loop.
+        var = np.nan_to_num(var, nan=0.0, posinf=0.0, neginf=0.0)
         total = np.nansum(np.where(np.isnan(Y), 0.0, Y), axis=1)
         loo_cov = np.zeros(len(cols))
         loo_var = np.zeros(len(cols))
@@ -110,6 +129,8 @@ def fit_factor_model(
                 loo = total[mask] - Y[mask, j]
                 loo_cov[j] = np.cov(Y[mask, j], loo, ddof=1)[0, 1]
                 loo_var[j] = np.var(loo, ddof=1)
+        loo_cov = np.nan_to_num(loo_cov, nan=0.0, posinf=0.0, neginf=0.0)
+        loo_var = np.nan_to_num(loo_var, nan=0.0, posinf=0.0, neginf=0.0)
         # Start from the leave-one-out residual split of each
         # player's variance; iterate the loading identity from there.
         slope = np.where(loo_var > 0, loo_cov / np.maximum(loo_var, 1e-12), 0.0)
@@ -136,6 +157,12 @@ def fit_factor_model(
             new = np.where(denom > 0, loo_cov * teammate / np.maximum(denom, 1e-12), 0.0)
             cap = np.sqrt(np.maximum(var, 0.0))
             new = np.clip(np.where(n >= 4, new, 0.0), -cap, cap)
+            # Belt and braces: a sparse or non-finite loading is
+            # zero, never NaN, so one thin player cannot poison
+            # the teammate sums or Sigma.
+            new = np.where(
+                (n >= 4) & np.isfinite(new), new, 0.0
+            )
             if np.max(np.abs(new - load)) < 1e-10:
                 load = new
                 break
