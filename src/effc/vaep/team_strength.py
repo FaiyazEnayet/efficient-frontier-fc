@@ -229,3 +229,48 @@ def attach_to_frames(
         mid = int(f["match_id"].iloc[0])
         out.append(attach_strength_features(f, dc, home_of.get(mid, "")))
     return out
+
+
+def attach_strength_features_batch(
+    df: pd.DataFrame, dc: DixonColes, home_team_by_match: dict
+) -> pd.DataFrame:
+    """attach_strength_features for a frame spanning many matches.
+
+    Each match's rows get that match's opponent and home team, so
+    scoring a concatenated season frame gives exactly the per-match
+    features row for row. Treating the whole frame as one match
+    instead zeroed every strength column whenever three or more
+    teams were present, and applied the first match's home team to
+    every match otherwise. Row order and index are preserved,
+    including shuffled and duplicate-index frames. A match missing
+    from `home_team_by_match` gets the neutral-venue treatment
+    attach_strength_features already defines, for that match only.
+    Rows with a missing (NaN) match_id are preserved with neutral
+    (zero) strength features: with no match identity there is no
+    opponent or home team to look up, and silently dropping scored
+    rows would misalign every prediction after them.
+    """
+    if df.empty:
+        out = df.copy()
+        for c in STRENGTH_COLS:
+            out[c] = 0.0
+        return out
+    work = df.copy()
+    # Collision-proof position column: a pre-existing column of the
+    # same name is caller data and must survive untouched.
+    pos_col = "_row_pos"
+    while pos_col in work.columns:
+        pos_col = "_" + pos_col
+    work[pos_col] = np.arange(len(work))
+    parts = []
+    for mid, group in work.groupby("match_id", sort=False, dropna=False):
+        if pd.isna(mid):
+            neutral = group.copy()
+            for c in STRENGTH_COLS:
+                neutral[c] = 0.0
+            parts.append(neutral)
+            continue
+        home = home_team_by_match.get(int(mid), "")
+        parts.append(attach_strength_features(group, dc, home))
+    out = pd.concat(parts).sort_values(pos_col, kind="stable")
+    return out.drop(columns=[pos_col])
