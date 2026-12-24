@@ -28,7 +28,12 @@ from scipy.optimize import minimize
 from sklearn.ensemble import HistGradientBoostingClassifier
 
 from effc.vaep.features import design_matrix
-from effc.vaep.models import LABELS, brier_score, positive_class_proba
+from effc.vaep.models import (
+    LABELS,
+    attach_bundle_strengths,
+    brier_score,
+    positive_class_proba,
+)
 from effc.vaep.team_strength import (
     attach_to_frames,
     fit_dixon_coles,
@@ -232,14 +237,7 @@ def raw_predict(models: dict, frame: pd.DataFrame) -> dict:
     but tolerates bundles trained on a subset of labels (used by
     config selection, which scores only the headline labels).
     """
-    df = frame
-    if "strengths" in models:
-        from effc.vaep.team_strength import attach_strength_features
-
-        home = models.get("home_team_by_match", {}).get(
-            int(df["match_id"].iloc[0]), ""
-        )
-        df = attach_strength_features(df, models["strengths"], home)
+    df = attach_bundle_strengths(models, frame)
     X = design_matrix(df).reindex(columns=models["columns"], fill_value=0.0)
     return {
         label: positive_class_proba(models[label], X)

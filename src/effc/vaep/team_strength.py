@@ -229,3 +229,33 @@ def attach_to_frames(
         mid = int(f["match_id"].iloc[0])
         out.append(attach_strength_features(f, dc, home_of.get(mid, "")))
     return out
+
+
+def attach_strength_features_batch(
+    df: pd.DataFrame, dc: DixonColes, home_team_by_match: dict
+) -> pd.DataFrame:
+    """attach_strength_features for a frame spanning many matches.
+
+    Each match's rows get that match's opponent and home team, so
+    scoring a concatenated season frame gives exactly the per-match
+    features row for row. Treating the whole frame as one match
+    instead zeroed every strength column whenever three or more
+    teams were present, and applied the first match's home team to
+    every match otherwise. Row order and index are preserved,
+    including shuffled and duplicate-index frames. A match missing
+    from `home_team_by_match` gets the neutral-venue treatment
+    attach_strength_features already defines, for that match only.
+    """
+    if df.empty:
+        out = df.copy()
+        for c in STRENGTH_COLS:
+            out[c] = 0.0
+        return out
+    work = df.copy()
+    work["_row_pos"] = np.arange(len(work))
+    parts = []
+    for mid, group in work.groupby("match_id", sort=False):
+        home = home_team_by_match.get(int(mid), "")
+        parts.append(attach_strength_features(group, dc, home))
+    out = pd.concat(parts).sort_values("_row_pos", kind="stable")
+    return out.drop(columns=["_row_pos"])

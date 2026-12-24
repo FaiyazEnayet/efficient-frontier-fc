@@ -58,19 +58,27 @@ def train_goal_models(
     return models
 
 
+def attach_bundle_strengths(models: dict, df: pd.DataFrame) -> pd.DataFrame:
+    """Attach a bundle's frozen Dixon-Coles strengths, match by match.
+
+    Pure inference: the strengths were fit on training matches only
+    and nothing is fit here. Attachment is match-aware, so a frame
+    spanning many matches scores exactly as its matches scored one
+    at a time; bundles without strengths return the frame unchanged.
+    """
+    if "strengths" not in models:
+        return df
+    from effc.vaep.team_strength import attach_strength_features_batch
+
+    return attach_strength_features_batch(
+        df, models["strengths"], models.get("home_team_by_match", {})
+    )
+
+
 def predict_proba(models: dict, df: pd.DataFrame) -> dict[str, np.ndarray]:
     from effc.vaep.features import design_matrix
 
-    if "strengths" in models:
-        # Improved bundle: attach the frozen Dixon-Coles strengths
-        # (fit on training matches only) before featurizing. Pure
-        # inference on this frame; nothing is fit here.
-        from effc.vaep.team_strength import attach_strength_features
-
-        home = models.get("home_team_by_match", {}).get(
-            int(df["match_id"].iloc[0]), ""
-        )
-        df = attach_strength_features(df, models["strengths"], home)
+    df = attach_bundle_strengths(models, df)
     X = design_matrix(df).reindex(columns=models["columns"], fill_value=0.0)
     return {label: positive_class_proba(models[label], X) for label in LABELS}
 
