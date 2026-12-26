@@ -141,7 +141,7 @@ Bundesliga at €300,000 is the sole optimizer-versus-value result below the bas
 
 ## Method
 
-Event-based scoring and conceding probabilities feed VAEP-style player ratings. Rating shrinkage and an EA FC wage-proxy join define the modeled player pool. The squad optimizer enforces the budget, squad-size and positional constraints, while the backtest evaluates selections using the later part of the season.
+Event-based scoring and conceding probabilities feed VAEP-style player ratings. Rating shrinkage and an EA FC wage-proxy join define the modeled player pool. The squad optimizer enforces the budget, squad-size and positional constraints, while the backtest evaluates selections using the later part of the season. A chosen squad can also be explained after selection: `explain_squad` reports which constraints bind (budget, formation or positional minimums, and an optional per-club cap), each selected player's resolve-based marginal value from re-solving without them, and the best rejected one-for-one swap with its margin, without changing the squad itself.
 
 FEATURE_VERSION 4 includes the own-goal correction described in the report. The evaluation used fresh feature and model caches; the resulting model fingerprint is recorded with the published results. All figures on this page come from a single evaluation run, providing one consistent basis for comparison across leagues and budgets.
 
