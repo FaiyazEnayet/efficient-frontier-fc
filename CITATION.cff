@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Efficient Frontier FC in your research, please cite it using the metadata below."
+title: Efficient Frontier FC
+abstract: >-
+  Efficient Frontier FC treats football squad construction as a
+  constrained allocation problem, combining event-based player value
+  with wage proxies to find which feasible 23-player squad fits a
+  specified weekly budget, with explanations for why each pick made the
+  cut.
+type: software
+authors:
+  - given-names: Faiyaz
+    family-names: Hossain
+    alias: FaiyazEnayet
+repository-code: "https://github.com/FaiyazEnayet/efficient-frontier-fc"
+license: MIT
+version: 2.2.0
+date-released: 2026-12-11
+keywords:
+  - fantasy football
+  - constrained optimization
+  - squad selection
+  - portfolio optimization
+  - StatsBomb
