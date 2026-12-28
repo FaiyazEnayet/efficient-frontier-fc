@@ -129,8 +129,8 @@ def canonical_id(value) -> str | None:
 def _direct_get(endpoint: str, params: dict) -> dict:
     """Plain HTTPS call using the API_FOOTBALL_KEY env var.
 
-    Fallback for anyone running this outside Muse, where the skill CLI
-    and its stored credential are not available.
+    Fallback when no locally installed provider CLI and stored credential
+    are available.
     """
     import urllib.parse
     import urllib.request
