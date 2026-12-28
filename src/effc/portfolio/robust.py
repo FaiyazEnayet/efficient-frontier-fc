@@ -41,6 +41,80 @@ from effc.portfolio.portfolio import (
 )
 
 
+def _to_float_array(values, name):
+    """Convert numeric array-like or DataFrame to a float ndarray.
+
+    Rejects booleans, strings, bytes, complex numbers, and other
+    non-numeric objects instead of silently coercing them with
+    ``dtype=float``.
+    """
+    if isinstance(values, pd.DataFrame):
+        for col, dtype in values.dtypes.items():
+            if pd.api.types.is_bool_dtype(dtype):
+                raise ValueError(
+                    f"{name} column {col!r} must be numeric, not boolean"
+                )
+            if pd.api.types.is_string_dtype(dtype) and not (
+                pd.api.types.is_object_dtype(dtype)
+            ):
+                raise ValueError(
+                    f"{name} column {col!r} must be numeric, not string"
+                )
+        raw = values.to_numpy()
+    else:
+        if not isinstance(values, np.ndarray):
+            def _reject_non_numeric(obj):
+                if isinstance(obj, (bool, np.bool_)):
+                    raise ValueError(
+                        f"{name} must contain numeric values, not booleans"
+                    )
+                if isinstance(obj, (str, bytes, np.str_, np.bytes_)):
+                    raise ValueError(
+                        f"{name} must contain numeric values, not strings"
+                    )
+                if isinstance(obj, (complex, np.complexfloating)):
+                    raise ValueError(
+                        f"{name} must contain real numeric values, "
+                        "not complex numbers"
+                    )
+                if isinstance(obj, (list, tuple)):
+                    for item in obj:
+                        _reject_non_numeric(item)
+            _reject_non_numeric(values)
+        raw = np.asarray(values)
+    if raw.dtype.kind == "b":
+        raise ValueError(f"{name} must contain numeric values, not booleans")
+    if raw.dtype.kind in ("U", "S"):
+        raise ValueError(f"{name} must contain numeric values, not strings")
+    if raw.dtype.kind == "c":
+        raise ValueError(
+            f"{name} must contain real numeric values, not complex numbers"
+        )
+    if raw.dtype.kind == "O":
+        for item in raw.flat:
+            if isinstance(item, (bool, np.bool_)):
+                raise ValueError(
+                    f"{name} must contain numeric values, not booleans"
+                )
+            if isinstance(item, (str, bytes, np.str_, np.bytes_)):
+                raise ValueError(
+                    f"{name} must contain numeric values, not strings"
+                )
+            if isinstance(item, (complex, np.complexfloating)):
+                raise ValueError(
+                    f"{name} must contain real numeric values, "
+                    "not complex numbers"
+                )
+    if raw.dtype.kind not in ("i", "u", "f", "O"):
+        raise ValueError(
+            f"{name} must contain real numeric values, got dtype {raw.dtype}"
+        )
+    try:
+        return raw.astype(float)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must contain real numeric values") from None
+
+
 def _scenario_matrix(scenarios, ratings, value_col):
     """Validated (players x scenarios) float matrix aligned to ratings.
 
@@ -64,9 +138,9 @@ def _scenario_matrix(scenarios, ratings, value_col):
                 "scenarios missing players present in ratings; "
                 "every player needs a scenario row"
             )
-        matrix = aligned.to_numpy(dtype=float)
+        matrix = _to_float_array(aligned, "scenarios")
     else:
-        matrix = np.asarray(scenarios, dtype=float)
+        matrix = _to_float_array(scenarios, "scenarios")
         if matrix.ndim != 2:
             raise ValueError(
                 f"scenarios must be 2D (players x scenarios), "
@@ -87,7 +161,7 @@ def _scenario_matrix(scenarios, ratings, value_col):
 def _probabilities(probabilities, n_scenarios):
     if probabilities is None:
         return np.full(n_scenarios, 1.0 / n_scenarios)
-    p = np.asarray(probabilities, dtype=float)
+    p = _to_float_array(probabilities, "probabilities")
     if p.shape != (n_scenarios,):
         raise ValueError(
             f"probabilities must have one entry per scenario "
