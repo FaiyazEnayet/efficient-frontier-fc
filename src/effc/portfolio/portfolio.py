@@ -198,6 +198,18 @@ def _validate_inputs(mu, wage, groups, budget, n_pick, quota, idio_var,
     if n_pick <= 0:
         raise ValueError(f"squad size must be positive, got {n_pick}")
     n = len(mu)
+    # Every per-player array must describe the same pool. A shorter
+    # wage or group array previously passed validation and reached
+    # the solver with mismatched constraint rows.
+    for label, values in (
+        ("wage_eur", wage), ("pos_group", groups),
+        ("idio_var", idio_var), ("uncertainty", uncertainty),
+    ):
+        if values is not None and len(values) != n:
+            raise ValueError(
+                f"{label} has {len(values)} entries but the player "
+                f"pool has {n}"
+            )
     if n_pick > n:
         raise InfeasibleError(
             InfeasibleError.POOL_TOO_SMALL,
