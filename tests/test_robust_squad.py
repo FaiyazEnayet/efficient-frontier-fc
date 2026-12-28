@@ -139,3 +139,55 @@ def test_mismatched_pool_arrays_rejected():
 def test_nominal_squad_unchanged():
     squad = select_squad(_pool(), 20.0, squad_size=2, quota={})
     assert sorted(squad["player_id"]) == [0, 1]
+
+
+@pytest.mark.parametrize(
+    "bad_scenarios",
+    [
+        np.ones((4, 2), dtype=bool),
+        [[True, 1.0], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]],
+        [["1.0", "2.0"], ["0.5", "0.5"], ["0.5", "0.5"], ["0.5", "0.5"]],
+        [["bad", 1.0], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]],
+        np.full((4, 2), 1.0 + 1.0j),
+        pd.DataFrame(np.ones((4, 2), dtype=bool), index=[0, 1, 2, 3]),
+        pd.DataFrame(
+            [["1.0", "2.0"], ["0.5", "0.5"], ["0.5", "0.5"], ["0.5", "0.5"]],
+            index=[0, 1, 2, 3],
+        ),
+        pd.DataFrame(
+            [[True, 1.0], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]],
+            index=[0, 1, 2, 3],
+            dtype=object,
+        ),
+        pd.DataFrame(
+            [["bad", 1.0], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]],
+            index=[0, 1, 2, 3],
+            dtype=object,
+        ),
+    ],
+)
+def test_non_numeric_and_bool_scenarios_rejected(bad_scenarios):
+    with pytest.raises(ValueError, match="numeric"):
+        select_robust_squad(
+            _pool(), bad_scenarios, budget=20.0, squad_size=2, quota={}
+        )
+
+
+@pytest.mark.parametrize(
+    "bad_probs",
+    [
+        [True, False, True, False],
+        ["0.25", "0.25", "0.25", "0.25"],
+        ["bad", 0.25, 0.25, 0.25],
+    ],
+)
+def test_non_numeric_and_bool_probabilities_rejected(bad_probs):
+    with pytest.raises(ValueError, match="numeric"):
+        select_robust_squad(
+            _pool(),
+            _scenarios(),
+            budget=20.0,
+            squad_size=2,
+            quota={},
+            probabilities=bad_probs,
+        )

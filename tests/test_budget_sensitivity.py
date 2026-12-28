@@ -10,8 +10,8 @@ squad is {4, 5, 6} at a wage bill of 60). Budget 60 picks {4, 5, 6}
 for 18.5 with the budget and the club Z cap binding. Budget 80 picks
 {1, 5, 6} for 21 at a wage bill of 70, so the budget stops binding
 while club Z still caps. Budget 100 picks {1, 4, 5} for 23.5, wage
-bill exactly 100. Budget 120 picks {1, 2, 6} for 24 at 110, club X at
-its cap. Budget 140 picks {1, 2, 4} for 26.5, wage bill exactly 140.
+bill exactly 100. Budget 120 ties {1, 2, 6} and {1, 3, 5} for 24 at
+110. Budget 140 picks {1, 2, 4} for 26.5, wage bill exactly 140.
 Budget 150 picks {1, 2, 3} for 27, and budget 200 keeps that squad
 with 50 of slack, so 150 is the plateau. Segment gains are 2.5, 2.5,
 0.5, 2.5, 0.5, 0.0; the best marginal return per budget unit is the
@@ -67,18 +67,19 @@ def test_grid_is_sorted_and_objectives_match_hand_solves():
     assert rows[50.0]["reason"] == "milp_infeasible"
     assert rows[50.0]["expected_points"] is None
     expected = {
-        60.0: ([4, 5, 6], 18.5, 60.0),
-        80.0: ([1, 5, 6], 21.0, 70.0),
-        100.0: ([1, 4, 5], 23.5, 100.0),
-        120.0: ([1, 2, 6], 24.0, 110.0),
-        140.0: ([1, 2, 4], 26.5, 140.0),
-        150.0: ([1, 2, 3], 27.0, 150.0),
-        200.0: ([1, 2, 3], 27.0, 150.0),
+        60.0: ({(4, 5, 6)}, 18.5, 60.0),
+        80.0: ({(1, 5, 6)}, 21.0, 70.0),
+        100.0: ({(1, 4, 5)}, 23.5, 100.0),
+        # Budget 120 has two exact optima scoring 24.0 at wage bill 110.0.
+        120.0: ({(1, 2, 6), (1, 3, 5)}, 24.0, 110.0),
+        140.0: ({(1, 2, 4)}, 26.5, 140.0),
+        150.0: ({(1, 2, 3)}, 27.0, 150.0),
+        200.0: ({(1, 2, 3)}, 27.0, 150.0),
     }
-    for budget, (ids, points, bill) in expected.items():
+    for budget, (allowed_ids, points, bill) in expected.items():
         row = rows[budget]
         assert row["feasible"] is True
-        assert row["selected_player_ids"] == ids
+        assert tuple(row["selected_player_ids"]) in allowed_ids
         assert row["expected_points"] == pytest.approx(points)
         assert row["objective_value"] == pytest.approx(points)
         assert row["wage_bill"] == pytest.approx(bill)
@@ -95,7 +96,11 @@ def test_binding_constraints_move_with_the_budget():
     assert "club:Z" in rows[80.0]["binding_constraints"]
     assert "budget" in rows[100.0]["binding_constraints"]
     assert "budget" not in rows[120.0]["binding_constraints"]
-    assert "club:X" in rows[120.0]["binding_constraints"]
+    assert "quota:FWD" in rows[120.0]["binding_constraints"]
+    if rows[120.0]["selected_player_ids"] == [1, 2, 6]:
+        assert "club:X" in rows[120.0]["binding_constraints"]
+    else:
+        assert "club:X" not in rows[120.0]["binding_constraints"]
     assert "budget" in rows[150.0]["binding_constraints"]
     assert "budget" not in rows[200.0]["binding_constraints"]
     assert "quota:FWD" in rows[200.0]["binding_constraints"]
