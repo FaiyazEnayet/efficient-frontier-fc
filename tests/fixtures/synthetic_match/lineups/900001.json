@@ -1,0 +1,144 @@
+[
+  {
+    "team_name": "Northbridge FC",
+    "lineup": [
+      {
+        "player_id": 101,
+        "player_name": "Liam Ward",
+        "positions": [
+          {
+            "position": "Goalkeeper",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 102,
+        "player_name": "Owen Patel",
+        "positions": [
+          {
+            "position": "Center Back",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 103,
+        "player_name": "Noah Rivera",
+        "positions": [
+          {
+            "position": "Center Midfield",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 104,
+        "player_name": "Ethan Brooks",
+        "positions": [
+          {
+            "position": "Right Wing",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 105,
+        "player_name": "Caleb Mensah",
+        "positions": [
+          {
+            "position": "Center Forward",
+            "from": "00:00",
+            "to": "45:00"
+          }
+        ]
+      },
+      {
+        "player_id": 106,
+        "player_name": "Tariq Hassan",
+        "positions": [
+          {
+            "position": "Center Forward",
+            "from": "45:00",
+            "to": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "team_name": "Southport Athletic",
+    "lineup": [
+      {
+        "player_id": 201,
+        "player_name": "Lucas Meyer",
+        "positions": [
+          {
+            "position": "Goalkeeper",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 202,
+        "player_name": "Mateo Silva",
+        "positions": [
+          {
+            "position": "Center Back",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 203,
+        "player_name": "Leo Novak",
+        "positions": [
+          {
+            "position": "Center Midfield",
+            "from": "00:00",
+            "to": "45:00"
+          }
+        ]
+      },
+      {
+        "player_id": 204,
+        "player_name": "Samir Okafor",
+        "positions": [
+          {
+            "position": "Left Wing",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 205,
+        "player_name": "Daniel Cho",
+        "positions": [
+          {
+            "position": "Center Forward",
+            "from": "00:00",
+            "to": null
+          }
+        ]
+      },
+      {
+        "player_id": 206,
+        "player_name": "Hugo Lind",
+        "positions": [
+          {
+            "position": "Center Midfield",
+            "from": "45:00",
+            "to": null
+          }
+        ]
+      }
+    ]
+  }
+]
