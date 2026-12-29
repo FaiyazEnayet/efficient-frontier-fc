@@ -1,0 +1,32 @@
+[
+  {
+    "match_id": 900001,
+    "competition_id": 999,
+    "season_id": 1,
+    "season": {
+      "season_name": "2026/2027"
+    },
+    "match_date": "2026-08-15",
+    "home_team": {
+      "home_team_name": "Northbridge FC"
+    },
+    "away_team": {
+      "away_team_name": "Southport Athletic"
+    }
+  },
+  {
+    "match_id": 900002,
+    "competition_id": 999,
+    "season_id": 1,
+    "season": {
+      "season_name": "2026/2027"
+    },
+    "match_date": "2026-08-22",
+    "home_team": {
+      "home_team_name": "Southport Athletic"
+    },
+    "away_team": {
+      "away_team_name": "Northbridge FC"
+    }
+  }
+]
