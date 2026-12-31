@@ -14,8 +14,8 @@ authors:
     alias: FaiyazEnayet
 repository-code: "https://github.com/FaiyazEnayet/efficient-frontier-fc"
 license: MIT
-version: 2.2.0
-date-released: 2026-12-11
+version: 2.3.0
+date-released: 2026-12-30
 keywords:
   - fantasy football
   - constrained optimization
