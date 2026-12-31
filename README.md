@@ -20,7 +20,7 @@ Efficient Frontier FC treats squad construction as a constrained allocation prob
 
 <p align="center"><a href="https://faiyazenayet.github.io/efficient-frontier-fc/docs/dashboard.html"><img src="docs/demo.gif?v=showcase-squads-20261027" alt="Efficient Frontier FC demo"></a></p>
 
-It covers the English Premier League, La Liga, Serie A, Bundesliga and Ligue 1, with weekly wage caps of €300,000, €500,000 and €700,000, evaluated on the FEATURE_VERSION 4 results, giving a five-league view of squad value under a budget.
+It covers the English Premier League, La Liga, Serie A, Bundesliga and Ligue 1, with weekly wage caps of €300,000, €500,000 and €700,000, giving a five-league view of squad value under a budget.
 
 The optimizer beats the value baseline in 14 of 15 league-budget cells. The exception is Bundesliga at €300,000: 40.83 optimizer versus 41.53 value. The goal model records lower exact mean Brier and logloss on all 20 held-out test lines, with model and baseline confidence intervals overlapping on all 20 lines: a consistent mean improvement on every line, reported with its full interval context.
 
