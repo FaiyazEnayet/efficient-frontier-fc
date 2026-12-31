@@ -39,7 +39,7 @@ The budget controls select recorded solutions at the three evaluated caps, so ev
 
 ## Evaluation
 
-The evaluation uses the `fc6_pool` configuration at FEATURE_VERSION 4, with the own-goal label correction included. Each league has a chronological train/validation/test split; the report states that the match ID sets are disjoint. The model configuration was chosen before these five-league test sets were evaluated. Results below are rounded for display from [the published JSON](runs/five_leagues/results.json); the [research report](runs/five_leagues/report.md) records the protocol in full.
+The evaluation uses the `fc6_pool` configuration with the version 4 feature schema and the own-goal label correction included. Each league has a chronological train/validation/test split; the report states that the match ID sets are disjoint. The model configuration was chosen before these five-league test sets were evaluated. Results below are rounded for display from [the published JSON](runs/five_leagues/results.json); the [research report](runs/five_leagues/report.md) records the protocol in full.
 
 ### Coverage
 
@@ -143,7 +143,7 @@ Bundesliga at €300,000 is the sole optimizer-versus-value result below the bas
 
 Event-based scoring and conceding probabilities feed VAEP-style player ratings. Rating shrinkage and an EA FC wage-proxy join define the modeled player pool. The squad optimizer enforces the budget, squad-size and positional constraints, while the backtest evaluates selections using the later part of the season. A chosen squad can also be explained after selection: `explain_squad` reports which constraints bind (budget, formation or positional minimums, and an optional per-club cap), each selected player's resolve-based marginal value from re-solving without them, and the best rejected one-for-one swap with its margin, without changing the squad itself. A budget sensitivity planner (`budget_sensitivity`) re-solves that same explained problem across a grid of budgets, showing how expected points and the binding constraints move, where feasibility starts, where extra budget stops buying objective, and which step returns the most per budget unit. Scenario-robust selection (`select_robust_squad`) goes further: given rating scenarios built from prior data, it maximizes expected squad value minus a risk-aversion weight times the CVaR of the worst tail, exactly as a MILP, and reports the price of robustness against the nominal point-estimate squad. For multi-scenario transfer windows, `src/effc/portfolio/transfer_milp.py` solves a two-stage stochastic transfer MILP (`solve_two_stage_transfer`) that chooses the first-stage 23-player squad before availability resolves and optimizes exact-formation starting-XI recourse per scenario; on the 268-player demo pool under a three-scenario availability stress test (€500,000/week cap, 4-3-3), it reaches 4.548965 expected deployed value versus 4.413388 for the deterministic mean-value baseline (VSS +0.135577, 13/23 roster overlap).
 
-FEATURE_VERSION 4 includes the own-goal correction described in the report. The evaluation used fresh feature and model caches; the resulting model fingerprint is recorded with the published results. All figures on this page come from a single evaluation run, providing one consistent basis for comparison across leagues and budgets.
+The version 4 feature schema includes the own-goal correction described in the report. The evaluation used fresh feature and model caches; the resulting model fingerprint is recorded with the published results. All figures on this page come from a single evaluation run, providing one consistent basis for comparison across leagues and budgets.
 
 ## Run locally
 
@@ -154,7 +154,7 @@ python scripts/make_dashboard.py
 python scripts/make_portfolio_gif.py
 ```
 
-The dashboard command reads the five-league results through its presentation renderer. The showcase command refreshes `docs/demo.gif` and `docs/results.png` from the same FEATURE_VERSION 4 file. The prebuilt dashboard embeds its chart library, fonts, and result data for local viewing.
+The dashboard command reads the five-league results through its presentation renderer. The showcase command refreshes `docs/demo.gif` and `docs/results.png` from the same version 4 results file. The prebuilt dashboard embeds its chart library, fonts, and result data for local viewing.
 
 To reproduce the full research behind the presentation:
 
